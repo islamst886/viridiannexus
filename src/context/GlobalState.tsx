@@ -86,6 +86,7 @@ export const GlobalStateProvider: React.FC<{ children: React.ReactNode }> = ({ c
   );
 
   const currentSessionRef = useRef<Session | null>(null);
+  const currentUserIdRef = useRef<string | null>(null);
   const expiringSessionRef = useRef(false);
   const idleWarnedRef = useRef(false);
   const lastTouchWriteRef = useRef(0);
@@ -105,6 +106,7 @@ export const GlobalStateProvider: React.FC<{ children: React.ReactNode }> = ({ c
       expiringSessionRef.current = true;
       idleWarnedRef.current = false;
       currentSessionRef.current = null;
+      currentUserIdRef.current = null;
 
       clearCachedAccessToken();
       clearAuthTransition();
@@ -142,6 +144,7 @@ export const GlobalStateProvider: React.FC<{ children: React.ReactNode }> = ({ c
 
       if (!user || !session) {
         currentSessionRef.current = null;
+        currentUserIdRef.current = null;
         clearCachedAccessToken();
         clearStoredSessionMeta();
         setAuthUser(null);
@@ -174,12 +177,11 @@ export const GlobalStateProvider: React.FC<{ children: React.ReactNode }> = ({ c
         setSessionExpiredReason(null);
       }
 
-      setAuthUser((prevUser) => {
-        if (!prevUser || prevUser.id !== user.id) {
-          setAuthLoading(true);
-        }
-        return user;
-      });
+      if (currentUserIdRef.current !== user.id) {
+        currentUserIdRef.current = user.id;
+        setAuthLoading(true);
+      }
+      setAuthUser(user);
     };
 
     void supabase.auth.getSession().then(({ data: { session } }) => {
@@ -204,12 +206,12 @@ export const GlobalStateProvider: React.FC<{ children: React.ReactNode }> = ({ c
         return;
       }
 
-      if (event === 'SIGNED_IN') {
+      if (event === 'SIGNED_IN' || event === 'USER_UPDATED') {
         applyAuthenticatedSession(session, isAuthTransitionActive());
         return;
       }
 
-      // TOKEN_REFRESHED / USER_UPDATED / INITIAL_SESSION: preserve existing inactivity clock
+      // TOKEN_REFRESHED / INITIAL_SESSION: preserve existing inactivity clock
       applyAuthenticatedSession(session, false);
     });
 
@@ -247,23 +249,70 @@ export const GlobalStateProvider: React.FC<{ children: React.ReactNode }> = ({ c
     };
 
     const fetchProfile = async (): Promise<void> => {
-      const { data, error } = await supabase
-        .from('profiles')
-        .select('*')
-        .eq('id', authUser.id)
-        .single();
+      try {
+        let { data, error } = await supabase
+          .from('profiles')
+          .select('*')
+          .eq('id', authUser.id)
+          .single();
 
-      if (error) {
-        console.error('[GlobalState] Profile fetch error:', error);
-        if (error.code === 'PGRST116') {
-          await expireCurrentSession('revoked');
-        } else {
-          setAuthLoading(false);
+        // Newly verified signups may briefly race with handle_new_user trigger commit; retry once
+        if (error && error.code === 'PGRST116') {
+          await new Promise<void>((resolve) => {
+            window.setTimeout(resolve, 400);
+          });
+          const retryRes = await supabase
+            .from('profiles')
+            .select('*')
+            .eq('id', authUser.id)
+            .single();
+          data = retryRes.data;
+          error = retryRes.error;
         }
-        return;
-      }
 
-      await applyLoadedProfile(data as ProfileDBRow | null);
+        // Self-heal missing profile row when user metadata exists on auth.users
+        if (error && error.code === 'PGRST116') {
+          const rawMeta = (authUser.user_metadata ?? {}) as Record<string, unknown>;
+          const displayName =
+            typeof rawMeta.display_name === 'string' && rawMeta.display_name.trim()
+              ? rawMeta.display_name.trim()
+              : authUser.email?.split('@')[0] || 'Client';
+          const phone = typeof rawMeta.phone === 'string' ? rawMeta.phone : '';
+
+          const { data: healedData, error: healErr } = await supabase
+            .from('profiles')
+            .insert({
+              id: authUser.id,
+              email: authUser.email ?? '',
+              display_name: displayName,
+              phone,
+              role: 'user',
+              is_banned: false,
+            })
+            .select('*')
+            .single();
+
+          if (!healErr && healedData) {
+            data = healedData;
+            error = null;
+          }
+        }
+
+        if (error) {
+          console.error('[GlobalState] Profile fetch error:', error);
+          if (error.code === 'PGRST116') {
+            await expireCurrentSession('revoked');
+          } else {
+            setAuthLoading(false);
+          }
+          return;
+        }
+
+        await applyLoadedProfile(data as ProfileDBRow | null);
+      } catch (err) {
+        console.error('[GlobalState] Unexpected profile hydration error:', err);
+        setAuthLoading(false);
+      }
     };
 
     void fetchProfile();

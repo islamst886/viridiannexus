@@ -80,7 +80,7 @@ export default function AuthPage() {
     resendVerificationEmail,
     loading: authLoading,
   } = useAuth();
-  const { userProfile, authLoading: globalLoading } = useGlobalState();
+  const { authUser, userProfile, authLoading: globalLoading } = useGlobalState();
   const navigate = useNavigate();
   const location = useLocation();
 
@@ -97,6 +97,7 @@ export default function AuthPage() {
   );
   const [pendingVerificationEmail, setPendingVerificationEmail] = useState<string | null>(null);
   const [signupOtpCode, setSignupOtpCode] = useState('');
+  const [isRedirecting, setIsRedirecting] = useState(false);
   const [needsResendForSignIn, setNeedsResendForSignIn] = useState(false);
   const [resendEmailInput, setResendEmailInput] = useState('');
   const [resendingEmail, setResendingEmail] = useState(false);
@@ -147,14 +148,32 @@ export default function AuthPage() {
 
   // Handle redirect if already logged in (wait until forgot-password completion closes modal)
   useEffect(() => {
-    if (!globalLoading && userProfile && !showForgot) {
-      if (userProfile.role === 'admin' || userProfile.role === 'super_admin') {
+    if (!globalLoading && (userProfile || authUser) && !showForgot) {
+      if (userProfile?.role === 'admin' || userProfile?.role === 'super_admin') {
         navigate('/admin/dashboard', { replace: true });
       } else {
         navigate(redirectUrl, { replace: true });
       }
     }
-  }, [globalLoading, userProfile, showForgot, navigate, redirectUrl]);
+  }, [globalLoading, userProfile, authUser, showForgot, navigate, redirectUrl]);
+
+  // Safety net: never leave the user stuck on the post-verification redirecting screen
+  useEffect(() => {
+    if (!isRedirecting) return;
+    const timer = window.setTimeout(() => {
+      if (authUser) {
+        if (userProfile?.role === 'admin' || userProfile?.role === 'super_admin') {
+          navigate('/admin/dashboard', { replace: true });
+        } else {
+          navigate(redirectUrl, { replace: true });
+        }
+      } else {
+        setIsRedirecting(false);
+        setIsLogin(true);
+      }
+    }, 2500);
+    return () => window.clearTimeout(timer);
+  }, [isRedirecting, authUser, userProfile, navigate, redirectUrl]);
 
   const handleChange = (e: ChangeEvent<HTMLInputElement>): void => {
     const name = e.target.name as keyof AuthFormState;
@@ -194,7 +213,24 @@ export default function AuthPage() {
   const handleVerifySignupOtp = async (e: FormEvent<HTMLFormElement>): Promise<void> => {
     e.preventDefault();
     if (!pendingVerificationEmail) return;
-    await verifySignUpCode(pendingVerificationEmail, signupOtpCode).catch(() => undefined);
+    const targetEmail = pendingVerificationEmail;
+    try {
+      const result = await verifySignUpCode(targetEmail, signupOtpCode);
+      setPendingVerificationEmail(null);
+      setSignupOtpCode('');
+      if (result.session) {
+        setIsRedirecting(true);
+      } else {
+        setIsLogin(true);
+        setForm((prev) => ({ ...prev, email: targetEmail }));
+        setCallbackState({
+          kind: 'verified',
+          message: 'Your email has been verified! Please sign in with your password.',
+        });
+      }
+    } catch {
+      // Friendly error toast already shown in AuthContext
+    }
   };
 
   const validate = (): boolean => {
@@ -283,8 +319,19 @@ export default function AuthPage() {
       return;
     }
     try {
-      await resetPasswordWithCode(resetEmail, resetOtpCode, resetNewPassword);
+      const verifiedEmail = resetEmail.trim();
+      const result = await resetPasswordWithCode(verifiedEmail, resetOtpCode, resetNewPassword);
       closeForgotModal();
+      if (result.session) {
+        setIsRedirecting(true);
+      } else {
+        setIsLogin(true);
+        setForm((prev) => ({ ...prev, email: verifiedEmail, password: '' }));
+        setCallbackState({
+          kind: 'verified',
+          message: 'Password updated! Please sign in with your new password.',
+        });
+      }
     } catch {
       // Error handled by context
     }
@@ -330,7 +377,19 @@ export default function AuthPage() {
         </Link>
 
         <div className="max-w-md w-full my-auto pb-12">
-          {pendingVerificationEmail ? (
+          {isRedirecting ? (
+            <div className="bg-white rounded-2xl border border-gray-200 shadow-sm p-8 text-center">
+              <div className="w-16 h-16 rounded-full bg-emerald-50 text-brand-primary flex items-center justify-center mx-auto mb-5">
+                <Loader2 size={32} className="animate-spin" />
+              </div>
+              <h2 className="text-2xl font-serif font-bold text-brand-dark mb-2">
+                Email Verified
+              </h2>
+              <p className="text-sm text-gray-600">
+                Opening your dashboard...
+              </p>
+            </div>
+          ) : pendingVerificationEmail ? (
             <div className="bg-white rounded-2xl border border-gray-200 shadow-sm p-8 text-center">
               <div className="w-16 h-16 rounded-full bg-brand-primary/10 text-brand-primary flex items-center justify-center mx-auto mb-5">
                 <MailCheck size={32} />

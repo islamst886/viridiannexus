@@ -27,13 +27,22 @@ export interface SignUpResult {
   needsEmailConfirmation: boolean;
 }
 
+export interface OtpVerifyResult {
+  user: unknown;
+  session: unknown;
+}
+
 export interface AuthContextValue {
   signIn: (email: string, password: string) => Promise<unknown>;
   signUp: (email: string, password: string, name: string, phone?: string) => Promise<SignUpResult>;
-  verifySignUpCode: (email: string, code: string) => Promise<void>;
+  verifySignUpCode: (email: string, code: string) => Promise<OtpVerifyResult>;
   signOut: () => Promise<void>;
   resetPassword: (email: string) => Promise<void>;
-  resetPasswordWithCode: (email: string, code: string, newPassword: string) => Promise<void>;
+  resetPasswordWithCode: (
+    email: string,
+    code: string,
+    newPassword: string
+  ) => Promise<OtpVerifyResult>;
   resendVerificationEmail: (emailOverride?: string) => Promise<boolean>;
   updateUserProfileData: (data: ProfileUpdatePayload) => Promise<boolean>;
   loading: boolean;
@@ -149,7 +158,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   // ── Verify Sign Up OTP Code ────────────────────────────────────────────────
-  const verifySignUpCode = async (email: string, code: string): Promise<void> => {
+  const verifySignUpCode = async (email: string, code: string): Promise<OtpVerifyResult> => {
     const cleanEmail = email.trim();
     const cleanCode = normalizeAuthOtpCode(code);
     if (!cleanEmail || !isValidAuthOtpCode(cleanCode)) {
@@ -176,6 +185,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         clearAuthTransition();
       }
       toast.success('Email verified! Welcome to Viridian Nexus Development Ltd.');
+      return {
+        user: data.user,
+        session: data.session,
+      };
     } catch (error) {
       clearAuthTransition();
       toast.error(getFriendlyError(error));
@@ -223,7 +236,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     email: string,
     code: string,
     newPassword: string
-  ): Promise<void> => {
+  ): Promise<OtpVerifyResult> => {
     const cleanEmail = email.trim();
     const cleanCode = normalizeAuthOtpCode(code);
     if (!cleanEmail || !isValidAuthOtpCode(cleanCode)) {
@@ -264,8 +277,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       } else {
         clearAuthTransition();
       }
-      void updateData;
       toast.success('Password updated successfully! Signing you into your portal...');
+      return {
+        user: updateData.user ?? otpData.user,
+        session: activeSession,
+      };
     } catch (error) {
       clearAuthTransition();
       toast.error(getFriendlyError(error));
