@@ -52,8 +52,8 @@ export default function Leadership() {
           </div>
 
           <h1 className="text-4xl sm:text-5xl lg:text-6xl font-serif text-white tracking-tight leading-tight mb-5">
-            Chairman &amp;{' '}
-            <span className="italic font-normal text-brand-accent">Managing Director</span>
+            Message from the{' '}
+            <span className="italic font-normal text-brand-accent">Chairman</span>
           </h1>
 
           <p className="text-base sm:text-lg text-brand-neutral/85 max-w-2xl mx-auto font-light leading-relaxed">
@@ -72,7 +72,7 @@ export default function Leadership() {
               <div className="relative p-1.5 rounded-xl bg-gradient-to-br from-brand-accent via-white to-brand-primary/30 shadow-lg border border-brand-primary/15">
                 <img
                   src="/md-portrait.jpg"
-                  alt="Md. Saiful Islam Bhuiyan — Chairman & Managing Director of Viridian Nexus Development Ltd."
+                  alt="Md. Saiful Islam Bhuiyan — Chairman of Viridian Nexus Development Ltd."
                   className="w-48 sm:w-52 h-auto rounded-lg object-cover object-top bg-white"
                 />
               </div>
@@ -83,7 +83,7 @@ export default function Leadership() {
                 Md. Saiful Islam Bhuiyan
               </h2>
               <p className="text-xs uppercase tracking-[0.18em] font-bold text-brand-primary mt-1.5">
-                Chairman &amp; Managing Director
+                Chairman
               </p>
               <p className="text-sm text-brand-text/75 mt-1">
                 Viridian Nexus Development Ltd.
@@ -202,7 +202,7 @@ export default function Leadership() {
                   Md. Saiful Islam Bhuiyan
                 </div>
                 <div className="text-xs uppercase tracking-wider font-semibold text-brand-primary mt-0.5">
-                  Chairman &amp; Managing Director — Viridian Nexus Development Ltd.
+                  Chairman — Viridian Nexus Development Ltd.
                 </div>
               </div>
 

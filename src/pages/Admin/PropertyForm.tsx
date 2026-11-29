@@ -35,9 +35,9 @@ import {
 } from '../../utils/bookingAllocation';
 import {
   ArrowLeft, Save, CheckSquare, Plus, Trash2,
-  FileText, Tag, X, ChevronDown
+  FileText, X, ChevronDown
 } from 'lucide-react';
-import { usePropertyTypes } from '../../hooks/usePropertyTypes';
+import { DEFAULT_PROPERTY_TYPES, usePropertyTypes } from '../../hooks/usePropertyTypes';
 import { useGlobalState } from '../../context/GlobalState';
 import { AVAILABLE_ICONS, resolveAmenityIcon } from '../../utils/iconLibrary';
 import { DndContext, closestCenter, KeyboardSensor, PointerSensor, useSensor, useSensors } from '@dnd-kit/core';
@@ -53,6 +53,8 @@ const AVAILABLE_AMENITIES = [
   'Business Lounge', 'EV Charging Station', 'Helipad', "Servant's Quarters",
   'Pet-Friendly Areas', 'Waste Management', 'Home Theater', 'Jacuzzi',
 ];
+
+const DEFAULT_PROPERTY_TYPE_SET = new Set<string>(DEFAULT_PROPERTY_TYPES);
 
 type SingleMediaType = 'hero' | 'map' | 'floorPlan' | 'brochure';
 
@@ -117,6 +119,8 @@ const INITIAL_FORM_DATA: Property = {
   architect: '',
   parkingAvailable: '',
   parkingPrice: '',
+  showUnitPrice: false,
+  showParkingPrice: false,
   passengerLifts: '',
   frontRoadSize: '',
   totalShare: '',
@@ -164,9 +168,10 @@ export default function PropertyForm() {
   const [mediaToDelete, setMediaToDelete] = useState<string[]>([]);
   const [newlyUploadedMedia, setNewlyUploadedMedia] = useState<string[]>([]);
 
-  // Refs for unmount cleanup
+  // Refs for unmount cleanup & one-time taxonomy hydration
   const bypassRef = useRef(false);
   const newlyUploadedRef = useRef<string[]>(newlyUploadedMedia);
+  const hasHydratedPropertyTypesRef = useRef(false);
 
   useEffect(() => {
     newlyUploadedRef.current = newlyUploadedMedia;
@@ -182,10 +187,11 @@ export default function PropertyForm() {
   }, []);
 
   useEffect(() => {
-    if (!typesLoading && localPropertyTypes.length === 0 && !isDirty) {
+    if (!typesLoading && !hasHydratedPropertyTypesRef.current) {
+      hasHydratedPropertyTypesRef.current = true;
       setLocalPropertyTypes([...propertyTypes]);
     }
-  }, [propertyTypes, typesLoading, localPropertyTypes.length, isDirty]);
+  }, [propertyTypes, typesLoading]);
 
   useEffect(() => {
     if (!isEditing || !id) return;
@@ -236,6 +242,8 @@ export default function PropertyForm() {
           architect: row.architect || '',
           parkingAvailable: row.parking_available ?? '',
           parkingPrice: row.parking_price ?? '',
+          showUnitPrice: Boolean(row.show_unit_price),
+          showParkingPrice: Boolean(row.show_parking_price),
           passengerLifts: row.passenger_lifts ?? '',
           frontRoadSize: row.front_road_size || '',
           totalShare: row.total_share ?? '',
@@ -282,18 +290,10 @@ export default function PropertyForm() {
           return { ...prev, googleMapLink: value };
         case 'overview':
           return { ...prev, overview: value };
-        case 'price':
-          return { ...prev, price: value };
         case 'completionDate':
           return { ...prev, completionDate: value };
         case 'status':
           return { ...prev, status: value };
-        case 'beds':
-          return { ...prev, beds: value };
-        case 'baths':
-          return { ...prev, baths: value };
-        case 'sqft':
-          return { ...prev, sqft: value };
         case 'buildingType':
           return { ...prev, buildingType: value };
         case 'landArea':
@@ -612,10 +612,21 @@ export default function PropertyForm() {
       newlyUploadedRef.current = [];
       setNewlyUploadedMedia([]);
 
-      // Save custom property types
-      await supabase
-        .from('settings')
-        .upsert({ key: 'property_types', value: { types: localPropertyTypes } });
+      // Save custom property types only when the global taxonomy list actually changed
+      const sortedLocalTypes = [...localPropertyTypes].sort();
+      const sortedRemoteTypes = [...propertyTypes].sort();
+      const typesChanged =
+        sortedLocalTypes.length > 0 &&
+        (sortedLocalTypes.length !== sortedRemoteTypes.length ||
+          sortedLocalTypes.some((type, index) => type !== sortedRemoteTypes[index]));
+      if (typesChanged) {
+        const { error: settingsError } = await supabase
+          .from('settings')
+          .upsert({ key: 'property_types', value: { types: sortedLocalTypes } });
+        if (settingsError) {
+          console.error('Failed to sync custom property types:', settingsError);
+        }
+      }
 
       // GC: Successfully saved, now safely delete old replaced media
       if (mediaToDelete.length > 0) {
@@ -629,8 +640,27 @@ export default function PropertyForm() {
       void navigate('/admin/dashboard');
     } catch (error: unknown) {
       console.error(error);
-      const message = error instanceof Error ? error.message : '';
-      toast.error(message ? `Error saving property: ${message}` : 'Error saving property');
+      const errObj =
+        typeof error === 'object' && error !== null
+          ? (error as { code?: unknown; message?: unknown })
+          : null;
+      const rawMessage =
+        error instanceof Error
+          ? error.message
+          : typeof errObj?.message === 'string'
+            ? errObj.message
+            : '';
+      const errCode = typeof errObj?.code === 'string' ? errObj.code : '';
+      const isMissingVisibilityColumn =
+        (errCode === 'PGRST204' || errCode === '42703' || rawMessage.includes('column')) &&
+        (rawMessage.includes('show_unit_price') || rawMessage.includes('show_parking_price'));
+      if (isMissingVisibilityColumn) {
+        toast.error(
+          'Database schema is missing the price visibility columns (show_unit_price / show_parking_price). Please run the Supabase SQL migration first.'
+        );
+      } else {
+        toast.error(rawMessage ? `Error saving property: ${rawMessage}` : 'Error saving property');
+      }
       bypassRef.current = false;
       setBypassUnsavedGuard(false);
     } finally {
@@ -766,6 +796,58 @@ export default function PropertyForm() {
     setIsDirty(true);
   };
 
+  const handleAddCustomType = () => {
+    const trimmed = customTypeInput.trim();
+    if (!trimmed) return;
+
+    const existingCanonical = localPropertyTypes.find(
+      (type) => type.toLowerCase() === trimmed.toLowerCase()
+    );
+    if (existingCanonical) {
+      setFormData((prev) => {
+        const prevTypes = prev.propertyType || [];
+        return {
+          ...prev,
+          propertyType: prevTypes.includes(existingCanonical)
+            ? prevTypes
+            : [...prevTypes, existingCanonical],
+        };
+      });
+      setIsDirty(true);
+      setCustomTypeInput('');
+      toast.info(`"${existingCanonical}" is already available and has been selected.`);
+      return;
+    }
+
+    setLocalPropertyTypes((prev) => [...new Set([...prev, trimmed])].sort());
+    setFormData((prev) => {
+      const prevTypes = prev.propertyType || [];
+      return {
+        ...prev,
+        propertyType: prevTypes.includes(trimmed) ? prevTypes : [...prevTypes, trimmed],
+      };
+    });
+    setIsDirty(true);
+    setCustomTypeInput('');
+  };
+
+  const handleRemoveCustomType = (typeToRemove: string) => {
+    if (DEFAULT_PROPERTY_TYPE_SET.has(typeToRemove)) return;
+    if (
+      !window.confirm(
+        `Remove custom type "${typeToRemove}" from future property listings as well?`
+      )
+    ) {
+      return;
+    }
+    setLocalPropertyTypes((prev) => prev.filter((type) => type !== typeToRemove));
+    setFormData((prev) => ({
+      ...prev,
+      propertyType: (prev.propertyType || []).filter((type) => type !== typeToRemove),
+    }));
+    setIsDirty(true);
+  };
+
   const resolvedPreviewSlug = !isEditing
     ? resolvePropertyStoragePrefix(formData.id, formData.name)
     : '';
@@ -887,154 +969,101 @@ export default function PropertyForm() {
               ></textarea>
             </div>
 
+            <div className="md:col-span-2">
+              <label className="block text-xs font-bold text-brand-primary uppercase tracking-wider mb-2">
+                Property Types
+              </label>
+              <div className="bg-gray-50 p-4 rounded-lg border border-gray-200 space-y-4">
+                <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3">
+                  {localPropertyTypes.map((type) => {
+                    const isCustomType = !DEFAULT_PROPERTY_TYPE_SET.has(type);
+                    return (
+                      <div key={type} className="flex items-center justify-between gap-1 group">
+                        <label className="flex items-center space-x-2 cursor-pointer min-w-0">
+                          <input
+                            type="checkbox"
+                            checked={(formData.propertyType || []).includes(type)}
+                            onChange={(e) => {
+                              const checked = e.target.checked;
+                              setFormData((prev) => {
+                                const prevTypes = prev.propertyType || [];
+                                const exists = prevTypes.includes(type);
+                                return {
+                                  ...prev,
+                                  propertyType: checked
+                                    ? exists
+                                      ? prevTypes
+                                      : [...prevTypes, type]
+                                    : prevTypes.filter((t) => t !== type),
+                                };
+                              });
+                              setIsDirty(true);
+                            }}
+                            className="w-4 h-4 rounded border-gray-300 text-brand-primary focus:ring-brand-primary cursor-pointer shrink-0"
+                          />
+                          <span className="text-sm font-semibold text-gray-700 group-hover:text-brand-primary transition-colors truncate">
+                            {type}
+                          </span>
+                        </label>
+                        {isCustomType && (
+                          <button
+                            type="button"
+                            onClick={() => handleRemoveCustomType(type)}
+                            title={`Remove custom type "${type}"`}
+                            aria-label={`Remove custom type ${type}`}
+                            className="text-gray-400 hover:text-red-500 transition-colors p-0.5 shrink-0"
+                          >
+                            <X size={13} />
+                          </button>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+
+                <div className="border-t border-gray-200 pt-3">
+                  <div className="flex gap-2">
+                    <input
+                      type="text"
+                      placeholder="Add custom type, e.g. Studio"
+                      value={customTypeInput}
+                      onChange={(e) => setCustomTypeInput(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault();
+                          handleAddCustomType();
+                        }
+                      }}
+                      className="flex-1 p-2 text-sm bg-white border border-gray-200 rounded outline-none focus:border-brand-primary"
+                    />
+                    <button
+                      type="button"
+                      disabled={!customTypeInput.trim()}
+                      onClick={handleAddCustomType}
+                      className="flex items-center gap-1 bg-brand-primary text-white px-3 py-2 rounded text-xs font-bold hover:bg-brand-dark transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                    >
+                      <Plus size={14} /> Add
+                    </button>
+                  </div>
+                  <p className="text-xs text-gray-400 mt-1.5">
+                    Added custom types are selected for this property and saved for future listings.
+                  </p>
+                </div>
+              </div>
+            </div>
+
             <div>
               <label className="block text-xs font-bold text-brand-primary uppercase tracking-wider mb-2">
-                Base Price (৳){' '}
-                <span className="text-gray-400 font-normal normal-case">(Fallback)</span>
+                Tentative Completion Date
               </label>
               <input
                 type="text"
-                name="price"
-                value={formData.price}
+                name="completionDate"
+                value={formData.completionDate}
                 onChange={handleInputChange}
+                placeholder="e.g. Q4 2026 or Dec 2026"
                 className="w-full p-3 bg-gray-50 border border-gray-200 rounded outline-none focus:border-brand-primary"
               />
-              <p className="text-xs text-gray-400 mt-1">
-                Used if no specific floor plan prices are added.
-              </p>
-            </div>
-
-            <div className="md:col-span-2 space-y-6">
-              <div className="md:col-span-2">
-                <label className="block text-xs font-bold text-brand-primary uppercase tracking-wider mb-2">
-                  Property Types
-                </label>
-                <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3 bg-gray-50 p-4 rounded border border-gray-200">
-                  {localPropertyTypes.map((type) => (
-                    <label key={type} className="flex items-center space-x-2 cursor-pointer group">
-                      <input
-                        type="checkbox"
-                        checked={(formData.propertyType || []).includes(type)}
-                        onChange={(e) => {
-                          const checked = e.target.checked;
-                          setFormData((prev) => {
-                            const prevTypes = prev.propertyType || [];
-                            const exists = prevTypes.includes(type);
-                            return {
-                              ...prev,
-                              propertyType: checked
-                                ? exists
-                                  ? prevTypes
-                                  : [...prevTypes, type]
-                                : prevTypes.filter((t) => t !== type),
-                            };
-                          });
-                          setIsDirty(true);
-                        }}
-                        className="w-4 h-4 rounded border-gray-300 text-brand-primary focus:ring-brand-primary cursor-pointer"
-                      />
-                      <span className="text-sm font-semibold text-gray-700 group-hover:text-brand-primary transition-colors">
-                        {type}
-                      </span>
-                    </label>
-                  ))}
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-xs font-bold text-brand-primary uppercase tracking-wider mb-2">
-                  Tentative Completion Date
-                </label>
-                <input
-                  type="text"
-                  name="completionDate"
-                  value={formData.completionDate}
-                  onChange={handleInputChange}
-                  placeholder="e.g. Q4 2026 or Dec 2026"
-                  className="w-full p-3 bg-gray-50 border border-gray-200 rounded outline-none focus:border-brand-primary"
-                />
-              </div>
-
-              {/* Custom type creator */}
-              <div className="bg-gray-50 border border-gray-200 rounded-lg p-3">
-                <p className="text-xs font-bold text-gray-500 uppercase tracking-wider mb-2 flex items-center gap-1">
-                  <Tag size={12} /> Manage Custom Types
-                </p>
-                <div className="flex flex-wrap gap-2 mb-3">
-                  {localPropertyTypes.map((t) => (
-                    <span
-                      key={t}
-                      className="inline-flex items-center gap-1 bg-white border border-gray-200 text-gray-700 text-xs px-2 py-1 rounded-full"
-                    >
-                      {t}
-                      <button
-                        type="button"
-                        onClick={() => {
-                          if (!window.confirm('Are you sure you want to remove this custom type?'))
-                            return;
-                          setLocalPropertyTypes((prev) => prev.filter((type) => type !== t));
-                          setIsDirty(true);
-                        }}
-                        className="text-gray-400 hover:text-red-500 transition-colors ml-0.5"
-                      >
-                        <X size={11} />
-                      </button>
-                    </span>
-                  ))}
-                </div>
-                <div className="flex gap-2">
-                  <input
-                    type="text"
-                    placeholder="Add new type, e.g. Studio"
-                    value={customTypeInput}
-                    onChange={(e) => setCustomTypeInput(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter') {
-                        e.preventDefault();
-                        if (customTypeInput.trim()) {
-                          const newType = customTypeInput.trim();
-                          setLocalPropertyTypes((prev) => [...new Set([...prev, newType])].sort());
-                          setFormData((prev) => {
-                            const prevTypes = prev.propertyType || [];
-                            return {
-                              ...prev,
-                              propertyType: prevTypes.includes(newType)
-                                ? prevTypes
-                                : [...prevTypes, newType],
-                            };
-                          });
-                          setIsDirty(true);
-                          setCustomTypeInput('');
-                        }
-                      }
-                    }}
-                    className="flex-1 p-2 text-sm bg-white border border-gray-200 rounded outline-none focus:border-brand-primary"
-                  />
-                  <button
-                    type="button"
-                    disabled={!customTypeInput.trim()}
-                    onClick={() => {
-                      if (!customTypeInput.trim()) return;
-                      const newType = customTypeInput.trim();
-                      setLocalPropertyTypes((prev) => [...new Set([...prev, newType])].sort());
-                      setFormData((prev) => {
-                        const prevTypes = prev.propertyType || [];
-                        return {
-                          ...prev,
-                          propertyType: prevTypes.includes(newType)
-                            ? prevTypes
-                            : [...prevTypes, newType],
-                        };
-                      });
-                      setIsDirty(true);
-                      setCustomTypeInput('');
-                    }}
-                    className="flex items-center gap-1 bg-brand-primary text-white px-3 py-2 rounded text-xs font-bold hover:bg-brand-dark transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-                  >
-                    <Plus size={14} /> Add
-                  </button>
-                </div>
-              </div>
             </div>
 
             <div>
@@ -1054,52 +1083,6 @@ export default function PropertyForm() {
                 <option value="On Sale">On Sale</option>
                 <option value="Sold Out">Sold Out</option>
               </select>
-            </div>
-
-            <div>
-              <label className="block text-xs font-bold text-brand-primary uppercase tracking-wider mb-2">
-                Base Beds{' '}
-                <span className="text-gray-400 font-normal normal-case">(Fallback)</span>
-              </label>
-              <input
-                type="number"
-                name="beds"
-                value={formData.beds}
-                onChange={handleInputChange}
-                className="w-full p-3 bg-gray-50 border border-gray-200 rounded outline-none focus:border-brand-primary"
-              />
-            </div>
-
-            <div>
-              <label className="block text-xs font-bold text-brand-primary uppercase tracking-wider mb-2">
-                Base Baths{' '}
-                <span className="text-gray-400 font-normal normal-case">(Fallback)</span>
-              </label>
-              <input
-                type="number"
-                name="baths"
-                value={formData.baths}
-                onChange={handleInputChange}
-                className="w-full p-3 bg-gray-50 border border-gray-200 rounded outline-none focus:border-brand-primary"
-              />
-            </div>
-
-            <div className="md:col-span-2">
-              <label className="block text-xs font-bold text-brand-primary uppercase tracking-wider mb-2">
-                Base Square Feet{' '}
-                <span className="text-gray-400 font-normal normal-case">(Fallback)</span>
-              </label>
-              <input
-                type="text"
-                name="sqft"
-                value={formData.sqft}
-                onChange={handleInputChange}
-                className="w-full p-3 bg-gray-50 border border-gray-200 rounded outline-none focus:border-brand-primary"
-              />
-              <p className="text-xs text-gray-400 mt-1">
-                If you add specific "Unit Types (Floor Plans)" below, these base values are
-                ignored, and ranges are auto-calculated instead.
-              </p>
             </div>
           </div>
 
@@ -1197,6 +1180,40 @@ export default function PropertyForm() {
                 placeholder="e.g. 3000000"
                 className="w-full p-3 bg-white border border-gray-200 rounded outline-none focus:border-brand-primary"
               />
+              <div className="mt-2 flex items-center justify-between gap-2 bg-white px-3 py-2 rounded border border-gray-200">
+                <div className="min-w-0">
+                  <span className="block text-xs font-semibold text-gray-700">
+                    Show parking price on website
+                  </span>
+                  <span className="block text-[11px] text-gray-400">
+                    {formData.showParkingPrice
+                      ? 'Visible on website'
+                      : 'Hidden on website (admin only)'}
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={Boolean(formData.showParkingPrice)}
+                  aria-label="Show parking price on website"
+                  onClick={() => {
+                    setFormData((prev) => ({
+                      ...prev,
+                      showParkingPrice: !prev.showParkingPrice,
+                    }));
+                    setIsDirty(true);
+                  }}
+                  className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full transition-colors ${
+                    formData.showParkingPrice ? 'bg-brand-primary' : 'bg-gray-300'
+                  }`}
+                >
+                  <span
+                    className={`inline-block h-4 w-4 transform rounded-full bg-white shadow transition-transform ${
+                      formData.showParkingPrice ? 'translate-x-4' : 'translate-x-0.5'
+                    }`}
+                  />
+                </button>
+              </div>
             </div>
             <div>
               <label className="block text-xs font-bold text-gray-700 uppercase tracking-wider mb-2">
@@ -1270,8 +1287,7 @@ export default function PropertyForm() {
                   />
                 </div>
                 <p className="text-sm text-gray-500 mt-1">
-                  Define the structural floor plans available in this property (e.g. Unit A, Unit
-                  B).
+                  Define the structural floor plans available in this property (e.g. UT-1, UT-2).
                 </p>
               </div>
               <button
@@ -1290,6 +1306,41 @@ export default function PropertyForm() {
                 className="bg-brand-primary text-white px-3 py-1 text-sm font-bold rounded flex items-center gap-1 hover:bg-brand-dark"
               >
                 <Plus size={16} /> Add Unit
+              </button>
+            </div>
+
+            <div className="mb-4 flex items-center justify-between gap-4 bg-gray-50 px-4 py-3 rounded-lg border border-gray-200">
+              <div className="min-w-0">
+                <span className="block text-sm font-semibold text-gray-800">
+                  Show unit prices on website
+                </span>
+                <span className="block text-xs text-gray-500">
+                  {formData.showUnitPrice
+                    ? 'Visible on website (property cards, details page, and unit list)'
+                    : 'Hidden on website — visitors see "Price on Request" (still used for admin bookings)'}
+                </span>
+              </div>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={Boolean(formData.showUnitPrice)}
+                aria-label="Show unit prices on website"
+                onClick={() => {
+                  setFormData((prev) => ({
+                    ...prev,
+                    showUnitPrice: !prev.showUnitPrice,
+                  }));
+                  setIsDirty(true);
+                }}
+                className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full transition-colors ${
+                  formData.showUnitPrice ? 'bg-brand-primary' : 'bg-gray-300'
+                }`}
+              >
+                <span
+                  className={`inline-block h-5 w-5 transform rounded-full bg-white shadow transition-transform ${
+                    formData.showUnitPrice ? 'translate-x-5' : 'translate-x-0.5'
+                  }`}
+                />
               </button>
             </div>
 
@@ -1323,7 +1374,7 @@ export default function PropertyForm() {
                         type="text"
                         value={unit.name}
                         onChange={(e) => updateUnitType(idx, { name: e.target.value })}
-                        placeholder="e.g. Unit A"
+                        placeholder="e.g. UT-1"
                         className="w-full p-2 border rounded"
                       />
                     </div>

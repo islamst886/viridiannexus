@@ -4,6 +4,10 @@ import { toast } from 'react-toastify';
 import { clearCachedAccessToken, supabase } from '../supabase';
 import { mapProfileFromDB, mapPropertyFromDB } from '../utils/mappers';
 import {
+  formatPropertyPrice,
+  isUnitPriceVisibleOnWebsite,
+} from '../utils/propertyFormatting';
+import {
   ACTIVITY_THROTTLE_MS,
   SESSION_CHECK_INTERVAL_MS,
   SESSION_LOGOUT_EVENT_KEY,
@@ -41,7 +45,10 @@ export interface GlobalStateContextValue {
   isSuperAdmin: boolean;
   sessionExpiredReason: SessionExpirationReason | null;
   wishlist: WishlistItem[];
-  toggleWishlist: (property: Pick<Property, 'id' | 'name' | 'location' | 'price'>) => Promise<boolean>;
+  toggleWishlist: (
+    property: Pick<Property, 'id' | 'name' | 'location' | 'price'> &
+      Partial<Pick<Property, 'showUnitPrice' | 'availableUnits'>>
+  ) => Promise<boolean>;
   notifications: NotificationItem[];
   markNotificationsRead: () => Promise<void>;
   properties: Property[];
@@ -516,7 +523,8 @@ export const GlobalStateProvider: React.FC<{ children: React.ReactNode }> = ({ c
 
   // ── Wishlist toggle ────────────────────────────────────────────────────────
   const toggleWishlist = async (
-    property: Pick<Property, 'id' | 'name' | 'location' | 'price'>
+    property: Pick<Property, 'id' | 'name' | 'location' | 'price'> &
+      Partial<Pick<Property, 'showUnitPrice' | 'availableUnits'>>
   ): Promise<boolean> => {
     if (!authUser) {
       toast.info('Sign in to save properties to your wishlist.');
@@ -534,12 +542,15 @@ export const GlobalStateProvider: React.FC<{ children: React.ReactNode }> = ({ c
           .eq('property_id', property.id);
         toast.success('Removed from wishlist');
       } else {
+        const displayPrice = isUnitPriceVisibleOnWebsite(property)
+          ? formatPropertyPrice(property)
+          : 'Price on Request';
         await supabase.from('wishlist').insert({
           user_id: authUser.id,
           property_id: property.id,
           property_name: property.name,
           location: property.location,
-          price: property.price,
+          price: displayPrice,
         });
         toast.success('Added to wishlist');
       }

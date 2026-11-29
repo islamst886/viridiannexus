@@ -1,8 +1,9 @@
 import { Link } from 'react-router-dom';
 import { useGlobalState } from '../../context/GlobalState';
+import { formatPropertyPrice } from '../../utils/propertyFormatting';
 
 export default function Wishlist() {
-  const { wishlist, toggleWishlist } = useGlobalState();
+  const { wishlist, toggleWishlist, properties } = useGlobalState();
 
   return (
     <div className="min-h-screen bg-gray-50 py-12 px-4 sm:px-6 lg:px-8 font-sans">
@@ -29,6 +30,10 @@ export default function Wishlist() {
             {wishlist.map((property) => {
               const targetPropertyId = property.property_id || property.propertyId || property.id || '';
               const targetPropertyName = property.property_name || property.name || '';
+              const liveProperty = properties.find((p) => p.id === targetPropertyId);
+              const displayPrice = liveProperty
+                ? formatPropertyPrice(liveProperty)
+                : property.price || 'Price on Request';
               return (
               <div key={property.id || targetPropertyId} className="bg-white rounded-2xl shadow-sm border border-gray-200 overflow-hidden group">
                 <div className="h-48 bg-gray-200 relative">
@@ -52,7 +57,7 @@ export default function Wishlist() {
                     {property.location}
                   </div>
                   <div className="flex justify-between items-center mt-6 pt-4 border-t border-gray-100">
-                    <span className="text-lg font-bold text-brand-dark">{property.price}</span>
+                    <span className="text-lg font-bold text-brand-dark">{displayPrice}</span>
                     <Link to={`/property/${targetPropertyId}`} className="text-sm font-bold text-brand-primary hover:underline transition-colors">View Details →</Link>
                   </div>
                 </div>

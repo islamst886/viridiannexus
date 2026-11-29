@@ -12,7 +12,14 @@ import { useParams, Navigate, Link, useLocation } from 'react-router-dom';
 import { toast } from 'react-toastify';
 import { submitClientInquiry } from '../utils/inquiryNotifications';
 import { useGlobalState } from '../context/GlobalState';
-import { formatPropertyPrice, formatPropertySpecs, parsePriceTk, formatPriceBangladeshi } from '../utils/propertyFormatting';
+import {
+  formatPropertyPrice,
+  formatPropertySpecs,
+  parsePriceTk,
+  formatPriceBangladeshi,
+  isUnitPriceVisibleOnWebsite,
+  isParkingPriceVisibleOnWebsite,
+} from '../utils/propertyFormatting';
 import { resolveAmenityIcon } from '../utils/iconLibrary';
 import { normalizeCustomAmenities } from '../utils/mappers';
 import { applyDocumentSeo, buildPropertySeoMetadata } from '../utils/seo';
@@ -363,16 +370,38 @@ function ProjectContent() {
                     <span className="text-brand-dark font-semibold text-lg">{projectData.totalUnits}</span>
                   </div>
                 )}
-                {projectData.sqft && (
-                  <div className="flex flex-col">
-                    <span className="text-brand-primary/60 text-xs font-bold uppercase tracking-wider mb-2">Unit Size</span>
-                    <span className="text-brand-dark font-semibold text-lg">{formatWithUnit(projectData.sqft, 'Sq Ft')}</span>
-                  </div>
-                )}
+                {(() => {
+                  const unitSizeDisplay =
+                    projectData.availableUnits &&
+                    projectData.availableUnits.length > 0 &&
+                    specs.sqft &&
+                    specs.sqft !== '0'
+                      ? specs.sqft
+                      : projectData.sqft;
+                  return (
+                    unitSizeDisplay && (
+                      <div className="flex flex-col">
+                        <span className="text-brand-primary/60 text-xs font-bold uppercase tracking-wider mb-2">Unit Size</span>
+                        <span className="text-brand-dark font-semibold text-lg">{formatWithUnit(unitSizeDisplay, 'Sq Ft')}</span>
+                      </div>
+                    )
+                  );
+                })()}
                 {projectData.parkingAvailable && (
                   <div className="flex flex-col">
                     <span className="text-brand-primary/60 text-xs font-bold uppercase tracking-wider mb-2">Parking Available</span>
                     <span className="text-brand-dark font-semibold text-lg">{projectData.parkingAvailable}</span>
+                  </div>
+                )}
+                {isParkingPriceVisibleOnWebsite(projectData) && projectData.parkingPrice && (
+                  <div className="flex flex-col">
+                    <span className="text-brand-primary/60 text-xs font-bold uppercase tracking-wider mb-2">Parking Price</span>
+                    <span className="text-brand-dark font-semibold text-lg">
+                      {(() => {
+                        const p = parsePriceTk(projectData.parkingPrice);
+                        return p ? `৳ ${formatPriceBangladeshi(p)}` : String(projectData.parkingPrice);
+                      })()}
+                    </span>
                   </div>
                 )}
                 {projectData.unitsPerFloor && (
@@ -622,7 +651,7 @@ function ProjectContent() {
                         <li className="flex justify-between border-b border-gray-50 pb-2"><span>Bedrooms</span> <span className="text-brand-dark font-bold">{unit.beds}</span></li>
                         <li className="flex justify-between border-b border-gray-50 pb-2"><span>Bathrooms</span> <span className="text-brand-dark font-bold">{unit.baths}</span></li>
                         <li className="flex justify-between border-b border-gray-50 pb-2"><span>Balcony</span> <span className="text-brand-dark font-bold">{unit.balconies}</span></li>
-                        {unit.price && (
+                        {isUnitPriceVisibleOnWebsite(projectData) && unit.price ? (
                           <li className="flex justify-between pb-1">
                             <span>Price</span>
                             <span className="text-brand-primary font-bold">
@@ -632,8 +661,7 @@ function ProjectContent() {
                               })()}
                             </span>
                           </li>
-                        )}
-                        {!unit.price && (
+                        ) : (
                           <li className="flex justify-between pb-1"><span>Price</span> <span className="text-brand-primary font-bold">On Request</span></li>
                         )}
                       </ul>

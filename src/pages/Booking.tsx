@@ -4,6 +4,11 @@ import { supabase } from '../supabase';
 import { CheckCircle, ChevronRight, Loader2, Building2, User, CreditCard, type LucideIcon } from 'lucide-react';
 import { toast } from 'react-toastify';
 import { useGlobalState } from '../context/GlobalState';
+import {
+  formatPropertyPrice,
+  isParkingPriceVisibleOnWebsite,
+  isUnitPriceVisibleOnWebsite,
+} from '../utils/propertyFormatting';
 
 interface StepItem {
   id: number;
@@ -370,7 +375,12 @@ export default function Booking() {
                     >
                       <option value={0}>None</option>
                       {[...Array(maxParkingRequest)].map((_, i) => (
-                        <option key={i + 1} value={i + 1}>{i + 1} Spot{i > 0 ? 's' : ''} {currentProject?.parkingPrice ? `(+ ৳${Number(currentProject.parkingPrice).toLocaleString()}/each)` : ''}</option>
+                        <option key={i + 1} value={i + 1}>
+                          {i + 1} Spot{i > 0 ? 's' : ''}{' '}
+                          {isParkingPriceVisibleOnWebsite(currentProject) && currentProject?.parkingPrice
+                            ? `(+ ৳${Number(currentProject.parkingPrice).toLocaleString()}/each)`
+                            : ''}
+                        </option>
                       ))}
                     </select>
                   </div>
@@ -382,7 +392,10 @@ export default function Booking() {
                     <div style={{ display: 'flex', flexWrap: 'wrap', gap: '16px', fontSize: '13px', color: '#15803d' }}>
                       {currentProject.location && <span>📍 {currentProject.location}</span>}
                       {currentProject.buildingType && <span>🏢 {currentProject.buildingType}</span>}
-                      {currentProject.price && <span>💰 {currentProject.price}</span>}
+                      {isUnitPriceVisibleOnWebsite(currentProject) &&
+                        formatPropertyPrice(currentProject) !== 'Price on Request' && (
+                          <span>💰 {formatPropertyPrice(currentProject)}</span>
+                        )}
                     </div>
                   </div>
                 )}

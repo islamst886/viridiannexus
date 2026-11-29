@@ -1,8 +1,23 @@
 import type { Property } from '../types';
 
 export type FormattableProperty = Partial<
-  Pick<Property, 'price' | 'beds' | 'baths' | 'sqft' | 'availableUnits'>
+  Pick<
+    Property,
+    'price' | 'beds' | 'baths' | 'sqft' | 'availableUnits' | 'showUnitPrice' | 'showParkingPrice'
+  >
 >;
+
+export function isUnitPriceVisibleOnWebsite(
+  project: Pick<FormattableProperty, 'showUnitPrice'> | null | undefined
+): boolean {
+  return Boolean(project?.showUnitPrice);
+}
+
+export function isParkingPriceVisibleOnWebsite(
+  project: Pick<FormattableProperty, 'showParkingPrice'> | null | undefined
+): boolean {
+  return Boolean(project?.showParkingPrice);
+}
 
 export interface FormattedPropertySpecs {
   beds: string;
@@ -32,6 +47,7 @@ export function formatPriceBangladeshi(val: number | null | undefined): string {
 
 export function formatPropertyPrice(project: FormattableProperty | null | undefined): string {
   if (!project) return '';
+  if (!isUnitPriceVisibleOnWebsite(project)) return 'Price on Request';
 
   const prices: number[] = [];
 

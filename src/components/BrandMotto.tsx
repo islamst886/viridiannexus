@@ -16,7 +16,7 @@ const SIZE_CLASSES: Record<BrandMottoSize, string> = {
 };
 
 const TONE_CLASSES: Record<BrandMottoTone, string> = {
-  gold: 'text-brand-accent',
+  gold: 'text-[#F0D09E]',
   emerald: 'text-brand-primary',
   dark: 'text-brand-dark',
 };

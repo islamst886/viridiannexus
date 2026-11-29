@@ -3,7 +3,11 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { Search, MapPin, ChevronRight, SlidersHorizontal, X } from 'lucide-react';
 import { usePropertyTypes } from '../hooks/usePropertyTypes';
 import { useGlobalState } from '../context/GlobalState';
-import { parsePriceTk, formatPropertyPrice } from '../utils/propertyFormatting';
+import {
+  parsePriceTk,
+  formatPropertyPrice,
+  isUnitPriceVisibleOnWebsite,
+} from '../utils/propertyFormatting';
 
 interface PriceRange {
   label: string;
@@ -297,6 +301,7 @@ export default function Projects() {
         pTypes.some(pt => pt.toLowerCase().includes(t.toLowerCase()) || t.toLowerCase().includes(pt.toLowerCase()))
       );
       const price = activePriceRanges.length === 0 || (() => {
+        if (!isUnitPriceVisibleOnWebsite(p)) return false;
         const pricesToCheck: number[] = [];
         const baseVal = parsePriceTk(p.price);
         if (baseVal !== null) pricesToCheck.push(baseVal);
@@ -306,7 +311,7 @@ export default function Projects() {
             if (uVal !== null) pricesToCheck.push(uVal);
           });
         }
-        if (pricesToCheck.length === 0) return true; // If no price info, show it
+        if (pricesToCheck.length === 0) return false;
         return activePriceRanges.some(r => pricesToCheck.some(val => val >= r.min && val < r.max));
       })();
       return search && com && status && type && price;

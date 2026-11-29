@@ -1,15 +1,15 @@
 import { useState, useEffect } from 'react';
 import { supabase } from '../supabase';
 
-const DEFAULT_TYPES: string[] = [
+export const DEFAULT_PROPERTY_TYPES: readonly string[] = [
   'Apartment',
-  'Penthouse',
-  'Luxury Apartment',
-  'Duplex',
-  'Smart Home',
-  'Villa',
-  'Townhouse',
   'Commercial',
+  'Duplex',
+  'Luxury Apartment',
+  'Penthouse',
+  'Smart Home',
+  'Townhouse',
+  'Villa',
 ];
 
 interface PropertyTypesSettingValue {
@@ -30,7 +30,7 @@ function extractTypesList(val: unknown): string[] | null {
  * Returns { types, loading } — types is always sorted alphabetically.
  */
 export function usePropertyTypes(): { types: string[]; loading: boolean } {
-  const [types, setTypes] = useState<string[]>(DEFAULT_TYPES);
+  const [types, setTypes] = useState<string[]>([...DEFAULT_PROPERTY_TYPES]);
   const [loading, setLoading] = useState<boolean>(true);
 
   useEffect(() => {
@@ -47,8 +47,8 @@ export function usePropertyTypes(): { types: string[]; loading: boolean } {
       } else {
         await supabase
           .from('settings')
-          .upsert({ key: 'property_types', value: { types: DEFAULT_TYPES } });
-        setTypes(DEFAULT_TYPES);
+          .upsert({ key: 'property_types', value: { types: [...DEFAULT_PROPERTY_TYPES] } });
+        setTypes([...DEFAULT_PROPERTY_TYPES]);
       }
       setLoading(false);
     };

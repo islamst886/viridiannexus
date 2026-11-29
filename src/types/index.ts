@@ -100,6 +100,8 @@ export interface Property {
   architect: string;
   parkingAvailable: number | string;
   parkingPrice: number | string;
+  showUnitPrice?: boolean;
+  showParkingPrice?: boolean;
   passengerLifts: number | string;
   frontRoadSize: string;
   totalShare: number | string;
@@ -136,6 +138,8 @@ export interface PropertyDBRow {
   architect?: string | null;
   parking_available?: string | number | null;
   parking_price?: string | number | null;
+  show_unit_price?: boolean | null;
+  show_parking_price?: boolean | null;
   passenger_lifts?: string | number | null;
   front_road_size?: string | null;
   total_share?: string | number | null;

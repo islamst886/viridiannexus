@@ -33,6 +33,7 @@ interface CuratedResidence {
     hero: string;
   };
   availableUnits?: Property['availableUnits'];
+  showUnitPrice?: boolean;
 }
 
 type ResidenceItem = Property | CuratedResidence;
@@ -140,7 +141,10 @@ export interface FeaturedResidencesProps {
   properties?: Property[];
   loading?: boolean;
   wishlist?: WishlistItem[];
-  toggleWishlist: (property: Pick<Property, 'id' | 'name' | 'location' | 'price'>) => Promise<boolean> | void;
+  toggleWishlist: (
+    property: Pick<Property, 'id' | 'name' | 'location' | 'price'> &
+      Partial<Pick<Property, 'showUnitPrice' | 'availableUnits'>>
+  ) => Promise<boolean> | void;
   onOpenVipModal: (source: string) => void;
 }
 

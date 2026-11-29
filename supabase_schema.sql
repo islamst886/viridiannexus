@@ -45,6 +45,8 @@ CREATE TABLE public.properties (
   architect TEXT,
   parking_available TEXT,
   parking_price TEXT,
+  show_unit_price BOOLEAN NOT NULL DEFAULT false,
+  show_parking_price BOOLEAN NOT NULL DEFAULT false,
   passenger_lifts TEXT,
   front_road_size TEXT,
   total_share TEXT,
