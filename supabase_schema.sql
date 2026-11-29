@@ -724,3 +724,79 @@ CREATE POLICY "Auth delete avatars" ON storage.objects
     AND (SELECT public.is_session_valid())
     AND ((storage.foldername(name))[1] = auth.uid()::text OR (SELECT public.is_admin()))
   );
+
+-- ==========================================
+-- 5. ROLE GRANTS & REALTIME
+-- ==========================================
+
+GRANT USAGE ON SCHEMA public TO anon, authenticated, service_role;
+
+GRANT ALL ON ALL TABLES IN SCHEMA public TO service_role;
+GRANT ALL ON ALL SEQUENCES IN SCHEMA public TO service_role;
+GRANT ALL ON ALL FUNCTIONS IN SCHEMA public TO service_role;
+
+-- Least-privilege table privileges for anon (row filtering enforced by RLS)
+GRANT SELECT ON TABLE public.properties, public.settings TO anon;
+GRANT INSERT ON TABLE public.inquiries, public.newsletter_subscribers, public.booking_requests TO anon;
+GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO anon;
+
+-- Authenticated client & admin privileges (row/role isolation enforced by RLS + triggers)
+GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE
+  public.profiles,
+  public.properties,
+  public.bookings,
+  public.booking_payments,
+  public.booking_activity_log,
+  public.booking_requests,
+  public.inquiries,
+  public.newsletter_subscribers,
+  public.notifications,
+  public.settings
+TO authenticated;
+GRANT SELECT, INSERT, DELETE ON TABLE public.wishlist TO authenticated;
+GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO authenticated;
+
+-- Helper function execution grants
+GRANT EXECUTE ON FUNCTION public.is_session_valid() TO anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.get_user_role() TO anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.is_admin() TO anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.is_super_admin() TO anon, authenticated;
+
+-- Admin parking RPC execution grants (enforced by is_admin() inside each function)
+REVOKE ALL ON FUNCTION public.release_parking_slot(UUID, TEXT, TEXT, UUID, TEXT) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.release_parking_slot(UUID, TEXT, TEXT, UUID, TEXT) TO authenticated, service_role;
+
+REVOKE ALL ON FUNCTION public.add_parking_slot(UUID, TEXT, NUMERIC, TEXT, UUID, TEXT) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.add_parking_slot(UUID, TEXT, NUMERIC, TEXT, UUID, TEXT) TO authenticated, service_role;
+
+REVOKE ALL ON FUNCTION public.change_parking_slot(UUID, TEXT, TEXT, NUMERIC, TEXT, UUID, TEXT) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.change_parking_slot(UUID, TEXT, TEXT, NUMERIC, TEXT, UUID, TEXT) TO authenticated, service_role;
+
+-- Idempotent Realtime publication registration
+DO $$
+DECLARE
+  v_table TEXT;
+  v_tables TEXT[] := ARRAY[
+    'profiles',
+    'properties',
+    'settings',
+    'wishlist',
+    'notifications',
+    'inquiries',
+    'bookings'
+  ];
+BEGIN
+  IF EXISTS (SELECT 1 FROM pg_publication WHERE pubname = 'supabase_realtime') THEN
+    FOREACH v_table IN ARRAY v_tables LOOP
+      IF NOT EXISTS (
+        SELECT 1
+        FROM pg_publication_tables
+        WHERE pubname = 'supabase_realtime'
+          AND schemaname = 'public'
+          AND tablename = v_table
+      ) THEN
+        EXECUTE format('ALTER PUBLICATION supabase_realtime ADD TABLE public.%I', v_table);
+      END IF;
+    END LOOP;
+  END IF;
+END $$;
