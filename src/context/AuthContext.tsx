@@ -8,6 +8,7 @@ import {
   syncSessionMetaOnAuth,
 } from '../utils/sessionManager';
 import { normalizeExternalUrl } from '../utils/urlHelpers';
+import { isValidAuthOtpCode, normalizeAuthOtpCode } from '../utils/authOtp';
 
 export interface ProfileUpdatePayload {
   displayName?: string;
@@ -20,14 +21,28 @@ export interface ProfileUpdatePayload {
   avatar?: string;
 }
 
+export interface SignUpResult {
+  user: unknown;
+  session: unknown;
+  needsEmailConfirmation: boolean;
+}
+
 export interface AuthContextValue {
   signIn: (email: string, password: string) => Promise<unknown>;
-  signUp: (email: string, password: string, name: string, phone?: string) => Promise<unknown>;
+  signUp: (email: string, password: string, name: string, phone?: string) => Promise<SignUpResult>;
+  verifySignUpCode: (email: string, code: string) => Promise<void>;
   signOut: () => Promise<void>;
   resetPassword: (email: string) => Promise<void>;
-  resendVerificationEmail: () => Promise<void>;
+  resetPasswordWithCode: (email: string, code: string, newPassword: string) => Promise<void>;
+  resendVerificationEmail: (emailOverride?: string) => Promise<boolean>;
   updateUserProfileData: (data: ProfileUpdatePayload) => Promise<boolean>;
   loading: boolean;
+}
+
+function buildAuthRedirectUrl(path: string): string {
+  if (typeof window === 'undefined' || !window.location?.origin) return path;
+  const normalizedPath = path.startsWith('/') ? path : `/${path}`;
+  return `${window.location.origin.replace(/\/+$/, '')}${normalizedPath}`;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -48,7 +63,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     if (msg.includes('invalid login credentials') || msg.includes('invalid email or password'))
       return 'Invalid email or password. Please try again.';
     if (msg.includes('email not confirmed'))
-      return 'Please verify your email before signing in.';
+      return 'Please verify your email with the verification code before signing in.';
+    if (msg.includes('token has expired') || msg.includes('otp_expired'))
+      return 'That verification code has expired. Please request a new code.';
+    if (msg.includes('invalid token') || msg.includes('invalid otp') || msg.includes('otp_disabled'))
+      return 'Invalid verification code. Please double-check the digits and try again.';
+    if (msg.includes('same_password') || msg.includes('different from the old password'))
+      return 'Your new password must be different from your current password.';
     if (msg.includes('too many requests'))
       return 'Too many attempts. Please wait and try again.';
     if (msg.includes('network'))
@@ -86,19 +107,64 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     password: string,
     name: string,
     phone = ''
-  ): Promise<unknown> => {
+  ): Promise<SignUpResult> => {
     setLoading(true);
     beginAuthTransition();
     try {
       const { data, error } = await supabase.auth.signUp({
-        email,
+        email: email.trim(),
         password,
         options: {
+          emailRedirectTo: buildAuthRedirectUrl('/auth?verified=true'),
           data: {
-            display_name: name,
-            phone: phone || '',
+            display_name: name.trim(),
+            phone: phone.trim() || '',
           },
         },
+      });
+      if (error) {
+        clearAuthTransition();
+        throw error;
+      }
+      const needsEmailConfirmation = Boolean(data.user && !data.session);
+      if (data.session) {
+        syncSessionMetaOnAuth({ session: data.session, isExplicitLogin: true });
+        toast.success('Welcome to Viridian Nexus Development Ltd.!');
+      } else {
+        clearAuthTransition();
+        toast.info('Account created! Enter the verification code sent to your email.');
+      }
+      return {
+        user: data.user,
+        session: data.session,
+        needsEmailConfirmation,
+      };
+    } catch (error) {
+      clearAuthTransition();
+      toast.error(getFriendlyError(error));
+      throw error;
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  // ── Verify Sign Up OTP Code ────────────────────────────────────────────────
+  const verifySignUpCode = async (email: string, code: string): Promise<void> => {
+    const cleanEmail = email.trim();
+    const cleanCode = normalizeAuthOtpCode(code);
+    if (!cleanEmail || !isValidAuthOtpCode(cleanCode)) {
+      const validationErr = new Error('Please enter the 6-to-8 digit verification code.');
+      toast.error(validationErr.message);
+      throw validationErr;
+    }
+
+    setLoading(true);
+    beginAuthTransition();
+    try {
+      const { data, error } = await supabase.auth.verifyOtp({
+        email: cleanEmail,
+        token: cleanCode,
+        type: 'signup',
       });
       if (error) {
         clearAuthTransition();
@@ -109,8 +175,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       } else {
         clearAuthTransition();
       }
-      toast.info('A verification email has been sent. Please check your inbox.');
-      return data;
+      toast.success('Email verified! Welcome to Viridian Nexus Development Ltd.');
     } catch (error) {
       clearAuthTransition();
       toast.error(getFriendlyError(error));
@@ -138,47 +203,119 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   };
 
-  // ── Reset Password ─────────────────────────────────────────────────────────
+  // ── Reset Password (OTP Code) ──────────────────────────────────────────────
   const resetPassword = async (email: string): Promise<void> => {
+    setLoading(true);
     try {
-      const { error } = await supabase.auth.resetPasswordForEmail(email, {
-        redirectTo: `${window.location.origin}/auth?reset=true`,
-      });
+      const { error } = await supabase.auth.resetPasswordForEmail(email.trim());
       if (error) throw error;
-      toast.success('A password reset link has been sent to your email.');
+      toast.success('A password reset code has been sent to your email. Please check your inbox.');
     } catch (error) {
       toast.error(getFriendlyError(error));
       throw error;
+    } finally {
+      setLoading(false);
     }
   };
 
-  // ── Resend Verification Email ──────────────────────────────────────────────
-  const resendVerificationEmail = async (): Promise<void> => {
+  // ── Complete Password Reset Using OTP Code ─────────────────────────────────
+  const resetPasswordWithCode = async (
+    email: string,
+    code: string,
+    newPassword: string
+  ): Promise<void> => {
+    const cleanEmail = email.trim();
+    const cleanCode = normalizeAuthOtpCode(code);
+    if (!cleanEmail || !isValidAuthOtpCode(cleanCode)) {
+      const validationErr = new Error('Please enter the 6-to-8 digit reset code from your email.');
+      toast.error(validationErr.message);
+      throw validationErr;
+    }
+    if (!newPassword || newPassword.length < 6) {
+      const passwordErr = new Error('New password must be at least 6 characters.');
+      toast.error(passwordErr.message);
+      throw passwordErr;
+    }
+
+    setLoading(true);
+    beginAuthTransition();
     try {
-      const {
-        data: { user },
-      } = await supabase.auth.getUser();
-      if (!user || !user.email) throw new Error('No authenticated user.');
-      if (user.email_confirmed_at) {
-        toast.info('Your email is already verified.');
-        return;
+      const { data: otpData, error: otpErr } = await supabase.auth.verifyOtp({
+        email: cleanEmail,
+        token: cleanCode,
+        type: 'recovery',
+      });
+      if (otpErr) {
+        clearAuthTransition();
+        throw otpErr;
+      }
+
+      const { data: updateData, error: updateErr } = await supabase.auth.updateUser({
+        password: newPassword,
+      });
+      if (updateErr) {
+        clearAuthTransition();
+        throw updateErr;
+      }
+
+      const activeSession = otpData.session;
+      if (activeSession) {
+        syncSessionMetaOnAuth({ session: activeSession, isExplicitLogin: true });
+      } else {
+        clearAuthTransition();
+      }
+      void updateData;
+      toast.success('Password updated successfully! Signing you into your portal...');
+    } catch (error) {
+      clearAuthTransition();
+      toast.error(getFriendlyError(error));
+      throw error;
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  // ── Resend Verification Code ───────────────────────────────────────────────
+  const resendVerificationEmail = async (emailOverride?: string): Promise<boolean> => {
+    try {
+      let targetEmail = typeof emailOverride === 'string' ? emailOverride.trim() : '';
+      if (!targetEmail) {
+        const {
+          data: { user },
+        } = await supabase.auth.getUser();
+        if (!user || !user.email) {
+          toast.error('Please enter your email address first.');
+          return false;
+        }
+        if (user.email_confirmed_at) {
+          toast.info('Your email is already verified.');
+          return false;
+        }
+        targetEmail = user.email;
       }
       const { error } = await supabase.auth.resend({
         type: 'signup',
-        email: user.email,
+        email: targetEmail,
       });
       if (error) throw error;
-      toast.success('Verification email sent! Please check your inbox.');
+      toast.success('A fresh verification code has been sent to your email.');
+      return true;
     } catch (err) {
       const msg =
         err && typeof err === 'object' && 'message' in err && typeof err.message === 'string'
           ? err.message
           : '';
-      if (msg.toLowerCase().includes('too many')) {
-        toast.warning('Too many verification requests. Please wait a few minutes.');
+      const lower = msg.toLowerCase();
+      if (
+        lower.includes('too many') ||
+        lower.includes('rate limit') ||
+        lower.includes('security purposes')
+      ) {
+        toast.warning('Too many verification requests. Please wait a minute and try again.');
       } else {
-        toast.error('Failed to send verification email.');
+        toast.error(msg || 'Failed to send verification code.');
       }
+      return false;
     }
   };
 
@@ -201,9 +338,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
       const docUpdates: ProfileUpdatePayload = { ...data };
       if (data.email && data.email.trim().toLowerCase() !== user.email?.toLowerCase()) {
-        const { error: emailErr } = await supabase.auth.updateUser({
-          email: data.email.trim(),
-        });
+        const { error: emailErr } = await supabase.auth.updateUser(
+          { email: data.email.trim() },
+          { emailRedirectTo: buildAuthRedirectUrl('/dashboard') }
+        );
         if (emailErr) {
           toast.warning('Email change requires verification. Check your new email inbox.');
           delete docUpdates.email;
@@ -268,8 +406,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       value={{
         signIn,
         signUp,
+        verifySignUpCode,
         signOut,
         resetPassword,
+        resetPasswordWithCode,
         resendVerificationEmail,
         updateUserProfileData,
         loading,
