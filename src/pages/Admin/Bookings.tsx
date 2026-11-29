@@ -33,6 +33,12 @@ import {
   type PropertyAllocationSnapshot,
   type PropertyAllocationTarget,
 } from '../../utils/bookingAllocation';
+import {
+  isBookingRestrictedRole,
+  normalizeEmailForMatch,
+  shouldReconcileLiveSelection,
+  validateAdminBookingTarget,
+} from '../../utils/bookingEligibility';
 
 interface SelectOption {
   value: string;
@@ -114,6 +120,7 @@ interface LinkedUserSearchResult {
   nidType: string;
   nid: string;
   address: string;
+  role: string;
 }
 
 interface NewBookingModalProps {
@@ -121,6 +128,7 @@ interface NewBookingModalProps {
   properties: BookingPropertyOption[];
   adminName: string;
   adminUid?: string;
+  adminEmail?: string;
 }
 
 const DEFAULT_BOOKING_FORM: NewBookingFormState = {
@@ -657,6 +665,7 @@ export default function AdminBookings() {
           properties={properties}
           adminName={userProfile?.displayName || 'Admin'}
           adminUid={userProfile?.uid}
+          adminEmail={userProfile?.email}
         />
       )}
 
@@ -686,24 +695,42 @@ export default function AdminBookings() {
 // New Booking Modal Component
 // ----------------------------------------------------------------------
 
-function NewBookingModal({ onClose, properties, adminName, adminUid }: NewBookingModalProps) {
+function NewBookingModal({
+  onClose,
+  properties,
+  adminName,
+  adminUid,
+  adminEmail,
+}: NewBookingModalProps) {
   const navigate = useNavigate();
   const [submitting, setSubmitting] = useState(false);
+  const [validatingStep, setValidatingStep] = useState(false);
 
   const [step, setStep] = useState<number>(() => {
     const parsed = Number(readSessionJson<number>('admin_booking_step', 1));
     return Number.isFinite(parsed) && parsed >= 1 && parsed <= 4 ? parsed : 1;
   });
 
-  const [form, setForm] = useState<NewBookingFormState>(() =>
-    readSessionJson<NewBookingFormState>('admin_booking_form', DEFAULT_BOOKING_FORM)
-  );
+  const [form, setForm] = useState<NewBookingFormState>(() => {
+    const saved = readSessionJson<NewBookingFormState>('admin_booking_form', DEFAULT_BOOKING_FORM);
+    return adminUid && saved.linkedUserId === adminUid ? { ...saved, linkedUserId: null } : saved;
+  });
+
+  const submittingRef = useRef(false);
+  const submittedRef = useRef(false);
+  const formRef = useRef(form);
 
   useEffect(() => {
+    formRef.current = form;
+  }, [form]);
+
+  useEffect(() => {
+    if (submittedRef.current) return;
     sessionStorage.setItem('admin_booking_step', JSON.stringify(step));
   }, [step]);
 
   useEffect(() => {
+    if (submittedRef.current) return;
     sessionStorage.setItem('admin_booking_form', JSON.stringify(form));
   }, [form]);
 
@@ -736,38 +763,75 @@ function NewBookingModal({ onClose, properties, adminName, adminUid }: NewBookin
 
   useEffect(() => {
     if (!form.propertyId) return;
+    const targetPropertyId = form.propertyId;
     let active = true;
 
     const refreshLiveAvailability = async () => {
+      if (
+        !shouldReconcileLiveSelection({
+          isMounted: active,
+          isSubmitting: submittingRef.current,
+          hasSubmitted: submittedRef.current,
+          currentPropertyId: formRef.current.propertyId,
+          snapshotPropertyId: targetPropertyId,
+        })
+      ) {
+        return;
+      }
+
       try {
         const { property, activeBookings } = await fetchFreshPropertyAndActiveBookings(
-          form.propertyId
+          targetPropertyId
         );
-        if (!active) return;
+        if (
+          !shouldReconcileLiveSelection({
+            isMounted: active,
+            isSubmitting: submittingRef.current,
+            hasSubmitted: submittedRef.current,
+            currentPropertyId: formRef.current.propertyId,
+            snapshotPropertyId: targetPropertyId,
+          })
+        ) {
+          return;
+        }
 
         const snapshot = computePropertyAllocationSnapshot(property, activeBookings);
-        setLiveAllocation({ propertyId: form.propertyId, property, snapshot });
+        setLiveAllocation({ propertyId: targetPropertyId, property, snapshot });
 
         const availableUnitIdSet = new Set(snapshot.availableUnits.map((u) => u.id));
         const availableSpotIdSet = new Set(snapshot.availableParkingSpots.map((s) => s.id));
 
+        const latestForm = formRef.current;
+        const unitStale =
+          Boolean(latestForm.inventoryId) && !availableUnitIdSet.has(latestForm.inventoryId);
+        const cleanSpots = (latestForm.parkingSpotIds || []).filter((id) =>
+          availableSpotIdSet.has(id)
+        );
+        const spotsStale = cleanSpots.length !== (latestForm.parkingSpotIds || []).length;
+
+        if (!unitStale && !spotsStale) return;
+
+        toast.warning(
+          'Previously selected unit or parking spot is already booked and was cleared.'
+        );
+
         setForm((prev) => {
-          if (prev.propertyId !== form.propertyId) return prev;
-          const unitStale = Boolean(prev.inventoryId) && !availableUnitIdSet.has(prev.inventoryId);
-          const cleanSpots = (prev.parkingSpotIds || []).filter((id) =>
+          if (prev.propertyId !== targetPropertyId || submittingRef.current || submittedRef.current) {
+            return prev;
+          }
+          const prevUnitStale =
+            Boolean(prev.inventoryId) && !availableUnitIdSet.has(prev.inventoryId);
+          const prevCleanSpots = (prev.parkingSpotIds || []).filter((id) =>
             availableSpotIdSet.has(id)
           );
-          const spotsStale = cleanSpots.length !== (prev.parkingSpotIds || []).length;
-          if (!unitStale && !spotsStale) return prev;
+          const prevSpotsStale = prevCleanSpots.length !== (prev.parkingSpotIds || []).length;
+          if (!prevUnitStale && !prevSpotsStale) return prev;
 
-          toast.warning(
-            'Previously selected unit or parking spot is already booked and was cleared.'
-          );
           return {
             ...prev,
-            inventoryId: unitStale ? '' : prev.inventoryId,
-            unitType: unitStale ? '' : prev.unitType,
-            parkingSpotIds: cleanSpots,
+            inventoryId: prevUnitStale ? '' : prev.inventoryId,
+            unitType: prevUnitStale ? '' : prev.unitType,
+            parkingSpotIds: prevCleanSpots,
           };
         });
       } catch (err) {
@@ -778,18 +842,20 @@ function NewBookingModal({ onClose, properties, adminName, adminUid }: NewBookin
     void refreshLiveAvailability();
 
     const channel = supabase
-      .channel(`new_booking_live_locks_${form.propertyId}`)
+      .channel(`new_booking_live_locks_${targetPropertyId}`)
       .on(
         'postgres_changes',
-        { event: '*', schema: 'public', table: 'bookings', filter: `property_id=eq.${form.propertyId}` },
+        { event: '*', schema: 'public', table: 'bookings', filter: `property_id=eq.${targetPropertyId}` },
         () => {
+          if (submittingRef.current || submittedRef.current) return;
           void refreshLiveAvailability();
         }
       )
       .on(
         'postgres_changes',
-        { event: '*', schema: 'public', table: 'properties', filter: `id=eq.${form.propertyId}` },
+        { event: '*', schema: 'public', table: 'properties', filter: `id=eq.${targetPropertyId}` },
         () => {
+          if (submittingRef.current || submittedRef.current) return;
           void refreshLiveAvailability();
         }
       )
@@ -801,18 +867,95 @@ function NewBookingModal({ onClose, properties, adminName, adminUid }: NewBookin
     };
   }, [form.propertyId]);
 
+  const verifyBookingTargetEligibility = async (
+    linkedUserId: string | null,
+    clientEmail: string
+  ) => {
+    const syncCheck = validateAdminBookingTarget({
+      actorUid: adminUid,
+      actorEmail: adminEmail,
+      targetUid: linkedUserId,
+      enteredClientEmail: clientEmail,
+    });
+    if (!syncCheck.eligible) return syncCheck;
+
+    const trimmedEmail = normalizeEmailForMatch(clientEmail);
+    const [profileRes, emailProfilesRes] = await Promise.all([
+      linkedUserId
+        ? supabase.from('profiles').select('id, email, role').eq('id', linkedUserId).maybeSingle()
+        : Promise.resolve({ data: null, error: null }),
+      trimmedEmail
+        ? supabase.from('profiles').select('id, email, role').ilike('email', trimmedEmail)
+        : Promise.resolve({ data: null, error: null }),
+    ]);
+
+    if (profileRes.error) {
+      return {
+        eligible: false,
+        reason: 'Could not verify the linked client account. Please try again.',
+      };
+    }
+
+    if (linkedUserId && !profileRes.data) {
+      return {
+        eligible: false,
+        reason: 'Linked client account could not be verified. Please re-link a valid client account.',
+      };
+    }
+
+    if (emailProfilesRes.error) {
+      return {
+        eligible: false,
+        reason: 'Could not verify the client email eligibility. Please try again.',
+      };
+    }
+
+    const linkedRow = profileRes.data as Pick<ProfileDBRow, 'id' | 'email' | 'role'> | null;
+    const emailRows = (emailProfilesRes.data || []) as Array<Pick<ProfileDBRow, 'id' | 'email' | 'role'>>;
+    const privilegedEmailMatch = emailRows.some(
+      (row) =>
+        normalizeEmailForMatch(row.email) === trimmedEmail &&
+        isBookingRestrictedRole(row.role)
+    );
+
+    return validateAdminBookingTarget({
+      actorUid: adminUid,
+      actorEmail: adminEmail,
+      targetUid: linkedRow?.id ?? linkedUserId,
+      targetRole: linkedRow?.role,
+      targetEmail: linkedRow?.email,
+      enteredClientEmail: clientEmail,
+      privilegedEmailMatch,
+    });
+  };
+
   const handleLinkSearch = async () => {
-    if (!linkSearch) return;
+    const trimmed = linkSearch.trim();
+    if (!trimmed) return;
     setSearchingLink(true);
     setLinkResult(null);
     try {
       const { data, error } = await supabase
         .from('profiles')
         .select('*')
-        .eq('email', linkSearch);
+        .ilike('email', trimmed);
       if (error) throw error;
-      if (data && data.length > 0) {
-        const userDoc = data[0] as ProfileDBRow;
+      const rows = (data || []) as ProfileDBRow[];
+      const normalizedSearch = normalizeEmailForMatch(trimmed);
+      const userDoc =
+        rows.find((row) => normalizeEmailForMatch(row.email) === normalizedSearch) ?? rows[0];
+      if (userDoc) {
+        const eligibility = validateAdminBookingTarget({
+          actorUid: adminUid,
+          actorEmail: adminEmail,
+          targetUid: userDoc.id,
+          targetRole: userDoc.role,
+          targetEmail: userDoc.email,
+        });
+        if (!eligibility.eligible) {
+          toast.error(eligibility.reason);
+          return;
+        }
         setLinkResult({
           id: userDoc.id,
           displayName: userDoc.display_name ?? '',
@@ -821,6 +964,7 @@ function NewBookingModal({ onClose, properties, adminName, adminUid }: NewBookin
           nidType: userDoc.nid_type ?? 'NID',
           nid: userDoc.nid ?? '',
           address: userDoc.address ?? '',
+          role: userDoc.role ?? 'user',
         });
       } else {
         toast.info('No user found with that email.');
@@ -835,6 +979,18 @@ function NewBookingModal({ onClose, properties, adminName, adminUid }: NewBookin
 
   const confirmLink = () => {
     if (linkResult) {
+      const eligibility = validateAdminBookingTarget({
+        actorUid: adminUid,
+        actorEmail: adminEmail,
+        targetUid: linkResult.id,
+        targetRole: linkResult.role,
+        targetEmail: linkResult.email,
+      });
+      if (!eligibility.eligible) {
+        toast.error(eligibility.reason);
+        setLinkResult(null);
+        return;
+      }
       setForm((prev) => ({
         ...prev,
         linkedUserId: linkResult.id,
@@ -879,7 +1035,7 @@ function NewBookingModal({ onClose, properties, adminName, adminUid }: NewBookin
     properties,
   ]);
 
-  const nextStep = () => {
+  const nextStep = async () => {
     // Validation
     if (step === 1) {
       if (!form.propertyId || !form.inventoryId) {
@@ -915,6 +1071,20 @@ function NewBookingModal({ onClose, properties, adminName, adminUid }: NewBookin
       if (!form.clientAddress) {
         toast.error('Current Address is required.');
         return;
+      }
+
+      setValidatingStep(true);
+      try {
+        const targetEligibility = await verifyBookingTargetEligibility(
+          form.linkedUserId,
+          form.clientEmail
+        );
+        if (!targetEligibility.eligible) {
+          toast.error(targetEligibility.reason);
+          return;
+        }
+      } finally {
+        setValidatingStep(false);
       }
     }
     if (step === 3) {
@@ -956,8 +1126,17 @@ function NewBookingModal({ onClose, properties, adminName, adminUid }: NewBookin
   };
 
   const handleSubmit = async () => {
+    submittingRef.current = true;
     setSubmitting(true);
     try {
+      const targetEligibility = await verifyBookingTargetEligibility(
+        form.linkedUserId,
+        form.clientEmail
+      );
+      if (!targetEligibility.eligible) {
+        throw new Error(targetEligibility.reason);
+      }
+
       // Create Booking Reference
       const year = new Date().getFullYear();
       const randNum = String(Math.floor(Math.random() * 10000)).padStart(4, '0');
@@ -1157,23 +1336,35 @@ function NewBookingModal({ onClose, properties, adminName, adminUid }: NewBookin
         });
       }
 
+      submittedRef.current = true;
       toast.success('Booking created successfully!');
       clearSessionData();
       onClose();
       void navigate(`/admin/bookings/${newBookingId}`);
     } catch (err: unknown) {
       console.error(err);
-      const message = err instanceof Error ? err.message : '';
+      const message =
+        err instanceof Error
+          ? err.message
+          : typeof err === 'object' && err !== null && 'message' in err && typeof err.message === 'string'
+            ? err.message
+            : '';
       if (
         message &&
-        (message.includes('no longer available') || message.includes('not found'))
+        (message.includes('no longer available') ||
+          message.includes('not found') ||
+          message.includes('Admin and Super Admin') ||
+          message.includes('cannot be created'))
       ) {
         toast.error(message);
       } else {
         toast.error(`Failed to create booking: ${message || 'Unknown error'}`);
       }
     } finally {
-      setSubmitting(false);
+      submittingRef.current = false;
+      if (!submittedRef.current) {
+        setSubmitting(false);
+      }
     }
   };
 
@@ -1412,8 +1603,8 @@ function NewBookingModal({ onClose, properties, adminName, adminUid }: NewBookin
                   <ShieldCheck size={20} /> Link User Account (Mandatory)
                 </div>
                 <p className="text-xs text-blue-700">
-                  A verified user account is required to grant the client access to the user
-                  dashboard.
+                  A verified client account is required to grant portal access. Admin and Super Admin
+                  accounts cannot have bookings created for them.
                 </p>
 
                 {form.linkedUserId ? (
@@ -1742,10 +1933,19 @@ function NewBookingModal({ onClose, properties, adminName, adminUid }: NewBookin
           {step < 4 ? (
             <button
               type="button"
-              onClick={nextStep}
-              className="px-6 py-2 bg-brand-primary text-white font-bold rounded-lg hover:bg-brand-dark transition-colors flex items-center gap-2"
+              onClick={() => void nextStep()}
+              disabled={validatingStep}
+              className="px-6 py-2 bg-brand-primary text-white font-bold rounded-lg hover:bg-brand-dark transition-colors flex items-center gap-2 disabled:opacity-50"
             >
-              Next Step <ArrowRight size={16} />
+              {validatingStep ? (
+                <>
+                  <Loader2 size={16} className="animate-spin" /> Verifying...
+                </>
+              ) : (
+                <>
+                  Next Step <ArrowRight size={16} />
+                </>
+              )}
             </button>
           ) : (
             <button

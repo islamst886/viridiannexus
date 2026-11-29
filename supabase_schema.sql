@@ -357,7 +357,7 @@ CREATE POLICY "activity_log_all" ON public.booking_activity_log FOR ALL USING (i
 
 -- booking_requests
 DROP POLICY IF EXISTS "booking_requests_insert" ON public.booking_requests;
-CREATE POLICY "booking_requests_insert" ON public.booking_requests FOR INSERT WITH CHECK (true);
+CREATE POLICY "booking_requests_insert" ON public.booking_requests FOR INSERT WITH CHECK (NOT public.is_admin());
 DROP POLICY IF EXISTS "booking_requests_select" ON public.booking_requests;
 CREATE POLICY "booking_requests_select" ON public.booking_requests
   FOR SELECT USING (is_admin() OR (auth.uid() IS NOT NULL AND linked_user_id = auth.uid() AND public.is_session_valid()));
@@ -607,6 +607,83 @@ CREATE TRIGGER trg_enforce_booking_asset_exclusivity
   BEFORE INSERT OR UPDATE ON public.bookings
   FOR EACH ROW
   EXECUTE FUNCTION public.enforce_booking_asset_exclusivity();
+
+-- Block bookings and booking requests created by or for Admin / Super Admin accounts
+CREATE OR REPLACE FUNCTION public.enforce_booking_client_eligibility()
+RETURNS TRIGGER AS $$
+DECLARE
+  v_actor_uid UUID;
+  v_actor_role TEXT;
+  v_target_role TEXT;
+  v_email_norm TEXT;
+  v_old_email_norm TEXT;
+  v_should_check_target BOOLEAN;
+BEGIN
+  IF TG_TABLE_NAME = 'booking_requests' AND TG_OP = 'INSERT' THEN
+    v_actor_uid := auth.uid();
+    IF v_actor_uid IS NOT NULL THEN
+      SELECT LOWER(BTRIM(COALESCE(role, '')))
+      INTO v_actor_role
+      FROM public.profiles
+      WHERE id = v_actor_uid;
+
+      IF v_actor_role IN ('admin', 'super_admin') THEN
+        RAISE EXCEPTION 'Admin and Super Admin accounts cannot create bookings for themselves.'
+          USING ERRCODE = 'check_violation';
+      END IF;
+    END IF;
+  END IF;
+
+  v_email_norm := LOWER(BTRIM(COALESCE(NEW.client_email, '')));
+  v_old_email_norm := CASE WHEN TG_OP = 'UPDATE' THEN LOWER(BTRIM(COALESCE(OLD.client_email, ''))) ELSE '' END;
+  v_should_check_target :=
+    TG_OP = 'INSERT'
+    OR (NEW.linked_user_id IS DISTINCT FROM OLD.linked_user_id)
+    OR (v_email_norm IS DISTINCT FROM v_old_email_norm);
+
+  IF NOT v_should_check_target THEN
+    RETURN NEW;
+  END IF;
+
+  IF NEW.linked_user_id IS NOT NULL THEN
+    SELECT LOWER(BTRIM(COALESCE(role, '')))
+    INTO v_target_role
+    FROM public.profiles
+    WHERE id = NEW.linked_user_id;
+
+    IF v_target_role IN ('admin', 'super_admin') THEN
+      RAISE EXCEPTION 'Bookings cannot be created for Admin or Super Admin accounts.'
+        USING ERRCODE = 'check_violation';
+    END IF;
+  END IF;
+
+  IF v_email_norm <> '' THEN
+    IF EXISTS (
+      SELECT 1
+      FROM public.profiles p
+      WHERE LOWER(BTRIM(COALESCE(p.email, ''))) = v_email_norm
+        AND LOWER(BTRIM(COALESCE(p.role, ''))) IN ('admin', 'super_admin')
+    ) THEN
+      RAISE EXCEPTION 'Bookings cannot be created for Admin or Super Admin accounts.'
+        USING ERRCODE = 'check_violation';
+    END IF;
+  END IF;
+
+  RETURN NEW;
+END;
+$$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public;
+
+DROP TRIGGER IF EXISTS trg_enforce_booking_client_eligibility ON public.bookings;
+CREATE TRIGGER trg_enforce_booking_client_eligibility
+  BEFORE INSERT OR UPDATE ON public.bookings
+  FOR EACH ROW
+  EXECUTE FUNCTION public.enforce_booking_client_eligibility();
+
+DROP TRIGGER IF EXISTS trg_enforce_booking_request_client_eligibility ON public.booking_requests;
+CREATE TRIGGER trg_enforce_booking_request_client_eligibility
+  BEFORE INSERT OR UPDATE ON public.booking_requests
+  FOR EACH ROW
+  EXECUTE FUNCTION public.enforce_booking_client_eligibility();
 
 -- Guard property deletion when active bookings or pending requests exist,
 -- and safely detach historical cancelled/processed references atomically.

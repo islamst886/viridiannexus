@@ -1,9 +1,13 @@
 import { Fragment, useState, useEffect, type CSSProperties, type ChangeEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { supabase } from '../supabase';
-import { CheckCircle, ChevronRight, Loader2, Building2, User, CreditCard, type LucideIcon } from 'lucide-react';
+import { CheckCircle, ChevronRight, Loader2, Building2, User, CreditCard, ShieldAlert, type LucideIcon } from 'lucide-react';
 import { toast } from 'react-toastify';
 import { useGlobalState } from '../context/GlobalState';
+import {
+  BOOKING_ELIGIBILITY_MESSAGES,
+  validateSelfBookingActor,
+} from '../utils/bookingEligibility';
 import {
   formatPropertyPrice,
   isParkingPriceVisibleOnWebsite,
@@ -93,7 +97,9 @@ const STEP2_FIELDS: { name: BookingTextField; label: string; placeholder: string
 ];
 
 export default function Booking() {
-  const { userProfile, authUser, properties, loadingProperties } = useGlobalState();
+  const { userProfile, authUser, isAdmin, properties, loadingProperties } = useGlobalState();
+  const actorEligibility = validateSelfBookingActor(userProfile?.role);
+  const isRestrictedAdmin = isAdmin || !actorEligibility.eligible;
   const [step, setStep] = useState(1);
   const [loadingProjects, setLoadingProjects] = useState(true);
   const [submitting, setSubmitting] = useState(false);
@@ -227,6 +233,11 @@ export default function Booking() {
   };
 
   const handleSubmit = async (): Promise<void> => {
+    if (isRestrictedAdmin) {
+      toast.error(actorEligibility.reason || BOOKING_ELIGIBILITY_MESSAGES.SELF_BOOKING_BLOCKED);
+      return;
+    }
+
     setSubmitting(true);
     try {
       const { data: newRequest, error } = await supabase.from('booking_requests').insert({
@@ -245,11 +256,51 @@ export default function Booking() {
       setSubmitted(true);
     } catch (err) {
       console.error(err);
-      toast.error('Submission failed. Please try again.');
+      const errObj =
+        typeof err === 'object' && err !== null
+          ? (err as { message?: string; code?: string })
+          : null;
+      const errMsg = err instanceof Error ? err.message : errObj?.message || '';
+      if (
+        errObj?.code === '23514' ||
+        errMsg.includes('Admin and Super Admin') ||
+        errMsg.includes('cannot be created') ||
+        errMsg.includes('cannot be submitted')
+      ) {
+        toast.error(errMsg || BOOKING_ELIGIBILITY_MESSAGES.REQUEST_FOR_ADMIN_BLOCKED);
+      } else {
+        toast.error('Submission failed. Please try again.');
+      }
     } finally {
       setSubmitting(false);
     }
   };
+
+  if (isRestrictedAdmin) {
+    return (
+      <div style={{ minHeight: '80vh', display: 'flex', alignItems: 'center', justifyContent: 'center', background: '#f8fafc', padding: '40px 24px' }}>
+        <div style={{ background: '#fff', borderRadius: '20px', padding: '56px 40px', textAlign: 'center', maxWidth: '520px', width: '100%', boxShadow: '0 4px 24px rgba(0,0,0,0.08)', border: '1px solid #e5e7eb' }}>
+          <div style={{ width: '80px', height: '80px', background: '#fef2f2', borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 24px' }}>
+            <ShieldAlert size={44} color="#dc2626" />
+          </div>
+          <h2 style={{ fontFamily: 'Georgia, serif', fontSize: '28px', color: '#0a1628', marginBottom: '12px' }}>
+            Bookings Restricted for Admin Accounts
+          </h2>
+          <p style={{ color: '#6b7280', marginBottom: '28px', lineHeight: '1.6' }}>
+            Admin and Super Admin accounts cannot create bookings for themselves or submit client reservation requests.
+          </p>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+            <Link to="/admin/dashboard" style={{ ...primaryBtn, textDecoration: 'none', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px' }}>
+              Go to Admin Portal
+            </Link>
+            <Link to="/" style={{ ...secondaryBtn, textAlign: 'center', textDecoration: 'none', display: 'block' }}>
+              Back to Home
+            </Link>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   // ── Success Screen ──
   if (submitted) {

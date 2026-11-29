@@ -575,10 +575,10 @@ export default function EditProfileModal({ isOpen, onClose, userProfile }: EditP
                       <div className="p-2.5 bg-amber-500/10 text-amber-700 rounded-xl">
                         <KeyRound size={22} />
                       </div>
-                      <div>
+                      {/* <div>
                         <h4 className="text-sm font-bold text-gray-900">Password & Credentials</h4>
                         <p className="text-xs text-gray-500 mt-0.5">Need to update or reset your security password?</p>
-                      </div>
+                      </div> */}
                     </div>
 
                     <button
