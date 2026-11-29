@@ -1,122 +1,224 @@
-# Viridian Nexus
+<div align="center">
 
-Viridian Nexus is a luxury real estate web application and property operations portal built with **TypeScript**, **React 19**, **Vite 8**, **Tailwind CSS 3**, and **Supabase**.
+<img src="public/logo.png" alt="Viridian Nexus Development Ltd. Logo" width="110" />
 
-## Tech Stack
+# Viridian Nexus Development Ltd.
 
-- **Frontend:** TypeScript (strict mode), React 19, React Router 7, Tailwind CSS 3, Framer Motion, Lucide React, React Toastify, `@dnd-kit`
-- **Backend & Storage:** Supabase (Authentication, PostgreSQL with Row-Level Security & RPC functions, Realtime subscriptions, and Storage buckets)
-- **Serverless Backend APIs:** `/api/deleteMedia` and `/api/notifyInquiry` supporting both Vercel ([api/deleteMedia.ts](api/deleteMedia.ts), [api/notifyInquiry.ts](api/notifyInquiry.ts)) and Cloudflare Pages Functions ([functions/api/deleteMedia.ts](functions/api/deleteMedia.ts), [functions/api/notifyInquiry.ts](functions/api/notifyInquiry.ts))
-- **Testing & Quality:** Vitest, `oxlint`, strict `tsc --noEmit`
+### *"Homes Woven in Nature."*
 
-## Project Structure
+Luxury Real Estate Digital Flagship, Client Portal & Property Operations Platform
+
+[![TypeScript](https://img.shields.io/badge/TypeScript-7.0-3178C6?style=flat-square&logo=typescript&logoColor=white)](tsconfig.json)
+[![React](https://img.shields.io/badge/React-19-149ECA?style=flat-square&logo=react&logoColor=white)](package.json)
+[![Vite](https://img.shields.io/badge/Vite-8.3-646CFF?style=flat-square&logo=vite&logoColor=white)](package.json)
+[![Tailwind CSS](https://img.shields.io/badge/Tailwind_CSS-3.4-06B6D4?style=flat-square&logo=tailwindcss&logoColor=white)](tailwind.config.ts)
+[![Supabase](https://img.shields.io/badge/Supabase-PostgreSQL_%2B_RLS-3FCF8E?style=flat-square&logo=supabase&logoColor=white)](supabase_schema.sql)
+[![Vitest](https://img.shields.io/badge/Tested_with-Vitest_5-6E9F18?style=flat-square&logo=vitest&logoColor=white)](tests/)
+
+[Live Website](https://www.viridiannexus.com) · [Platform Capabilities](#platform-capabilities) · [Architecture](#repository-structure) · [Local Setup](#local-development-setup) · [Deployment](#deployment) · [Documentation](#documentation)
+
+</div>
+
+---
+
+## Overview
+
+**Viridian Nexus Development Ltd.** (`RAJUK Enlisted • Cantt. Board Enlisted • Bangladesh Army Approved`) develops low-density, eco-integrated luxury residences across Dhaka's premier zones.
+
+This repository powers the end-to-end digital ecosystem:
+1. **Public Architectural Showcase** — Curated portfolio discovery, interactive concierge search, floor-plan comparison, construction timelines, investment journal, and expression-of-interest booking.
+2. **Authenticated Client Portal (`/dashboard`)** — Real-time booking progress, unit/parking allocation details, saved wishlist, notifications, and downloadable payment schedules/receipts.
+3. **Admin & Super Admin Operations Suite (`/admin`)** — Full property inventory and media lifecycle, unit & parking allocation locking, multi-stage booking governance, installment ledger management, printable/PDF A4 invoices with tamper-evident QR verification, user & RBAC governance, and site settings.
+
+---
+
+## Platform Capabilities
+
+| Domain | Key Capabilities |
+| :--- | :--- |
+| **Public Luxury Showcase** | Multi-facet filtering (community, type, status, price tier), dynamic unit-range specs, per-property unit & parking price visibility toggles (`Price on Request` by default), editorial architectural journal, interactive 3D/virtual walkthroughs, and dynamic XML sitemap (`/sitemap.xml`). |
+| **Client Portal (`/dashboard`)** | Portfolio overview, milestone tracking with construction photo galleries, agreed-price payment progress, saved wishlist synced with live pricing visibility, and profile/KYC management. |
+| **Property & Media Lifecycle** | Slug-isolated Supabase Storage folders (`property-media/<property-id>/...`), drag-and-drop gallery reordering, automatic orphan-upload cleanup, DB-first safe property deletion blocking active bookings, and custom property type taxonomy. |
+| **Booking, Inventory & Ledger** | Atomic unit and parking spot allocation (`bookingAllocation.ts`), down-payment & installment scheduling, stage-gate enforcement (`EOI` → `Handover`), credit/cancellation disbursement workflows, and full audit trails (`booking_activity_log`). |
+| **QR-Verified Financial Documents** | Deterministic verification codes bound to live ledger records for Demand Invoices, Installment Receipts, Settlement Statements, Cancellation Memos, and Refund Vouchers (`VN-VER-...`), verifiable publicly at `/verify/:code` via `/api/verifyDocument`. |
+| **Automated WhatsApp Notifications** | Inquiry submissions (`Contact`, `VIP Consultation`, `Property Details`, `Journal`) persist to PostgreSQL and dispatch formatted executive briefs via **Meta WhatsApp Cloud API**, **Twilio**, or **Webhook Gateways** (`/api/notifyInquiry`). |
+
+---
+
+## Technology Stack
+
+| Layer | Technologies |
+| :--- | :--- |
+| **Frontend** | TypeScript 7 (strict mode), React 19, Vite 8, React Router 7, Tailwind CSS 3, Framer Motion, Lucide React, React Toastify, `@dnd-kit` |
+| **PDF & Document Engine** | `qrcode`, `jspdf`, `html2canvas` (commercial A4 portrait export & print sheets) |
+| **Backend & Database** | Supabase Auth, PostgreSQL (RLS + Security-Definer RPCs), Realtime Subscriptions, Supabase Storage |
+| **Serverless APIs** | Vercel Serverless Functions ([api/](api/)) & Cloudflare Pages Functions parity ([functions/api/](functions/api/)) |
+| **Quality & Testing** | Vitest 5 (`vitest run`), `oxlint`, strict `tsc --noEmit` & `tsc -p api/tsconfig.json --noEmit` |
+
+---
+
+## Repository Structure
 
 ```text
-├── api/deleteMedia.ts            # Vercel serverless endpoint for authenticated media deletion
-├── functions/api/deleteMedia.ts  # Cloudflare Pages Function equivalent for /api/deleteMedia
+├── api/                          # Vercel Serverless Functions & Node TypeScript config
+│   ├── deleteMedia.ts            # Authenticated admin-only Supabase Storage cleanup
+│   ├── notifyInquiry.ts          # Server-side WhatsApp inquiry notification dispatcher
+│   ├── sitemap.ts                # Dynamic XML sitemap (/sitemap.xml rewrite)
+│   ├── verifyDocument.ts         # Public server-verified invoice/receipt QR lookup
+│   └── tsconfig.json             # Node/Vercel serverless TypeScript compiler config
+├── functions/api/                # Cloudflare Pages Functions equivalents
+│   ├── deleteMedia.ts
+│   ├── notifyInquiry.ts
+│   └── verifyDocument.ts
+├── docs/                         # System architecture & QA test specifications
+├── public/                       # Static corporate brand assets & robots.txt
 ├── src/
-│   ├── components/               # Shared UI, navigation, route guards & home sections
+│   ├── components/               # Shared UI, route guards, invoice sheets & home sections
 │   ├── context/                  # AuthContext & GlobalState providers
-│   ├── data/                     # Static editorial content (journal articles)
-│   ├── hooks/                    # Custom React hooks
-│   ├── pages/                    # Public pages, client Dashboard (/dashboard/*), and Admin (/admin/*)
-│   ├── types/                    # Shared TypeScript interfaces and DB row definitions
-│   ├── utils/                    # DB mappers, stage gates, formatting, URL & storage helpers
-│   ├── App.tsx                   # Application router and route guards
+│   ├── data/                     # Corporate profile (companyInfo.ts) & journal articles
+│   ├── hooks/                    # Realtime Supabase hooks (e.g., usePropertyTypes)
+│   ├── pages/
+│   │   ├── Admin/                # Admin & Super Admin management modules (/admin/*)
+│   │   ├── Dashboard/            # Client portal views (/dashboard/*)
+│   │   └── ...                   # Public showcase routes, Project details & /verify/:code
+│   ├── types/                    # Strict domain & database row TypeScript definitions
+│   ├── utils/                    # Mappers, allocation, stage gates, QR verification, SEO, storage
+│   ├── App.tsx                   # Application router and RBAC route guards
 │   ├── main.tsx                  # React root entry point
-│   └── supabase.ts               # Supabase client & JWT session token helpers
-├── tests/                        # Vitest test suites and pure domain logic helpers
-├── supabase_schema.sql           # PostgreSQL tables, RLS policies, RPCs & storage buckets
-├── tsconfig.json                 # Strict TypeScript compiler configuration
-├── vercel.json                   # Vercel SPA rewrite & build configuration
-└── .env.example                  # Required environment variables template
+│   └── supabase.ts               # Supabase client & session token utilities
+├── tests/                        # Comprehensive Vitest suites across all subsystems
+├── supabase_schema.sql           # Complete PostgreSQL schema, RLS policies, triggers & RPCs
+├── tsconfig.json                 # Strict frontend/shared TypeScript configuration
+├── vercel.json                   # Vercel build config, /sitemap.xml & SPA rewrites
+└── .env.example                  # Environment variable template
 ```
 
-## Prerequisites
+---
 
-- **Node.js** & **npm**
-- A **Supabase** project
+## Serverless Endpoints
 
-## Local Setup
+| Endpoint | Purpose | Auth & Security | Runtimes |
+| :--- | :--- | :--- | :--- |
+| `POST /api/deleteMedia` | Safely removes replaced or orphaned media from Supabase Storage | Bearer JWT + verified non-banned `admin`/`super_admin` + `is_session_valid()` + origin/path checks | Vercel & Cloudflare |
+| `GET /api/verifyDocument` | Verifies invoice, receipt, statement, and refund QR codes against live ledger state | Public read via signed/hashed server verification against `booking_payments` & `bookings` | Vercel & Cloudflare |
+| `POST /api/notifyInquiry` | Sends executive brief alerts for new client inquiries | Verifies stored `inquiries` DB record; keeps provider tokens strictly server-side | Vercel & Cloudflare |
+| `GET /api/sitemap` | Generates dynamic XML sitemap for all live properties & routes (`/sitemap.xml`) | Public read-only query of `properties` table | Vercel |
 
-### 1. Install dependencies
+---
+
+## Local Development Setup
+
+### Prerequisites
+- **Node.js 20+** and **npm**
+- A configured **Supabase** project
+
+### 1. Install Dependencies
 ```bash
 npm install
 ```
 
-### 2. Configure environment variables
-Create a `.env` file in the project root from [.env.example](.env.example):
-
-```powershell
-# Windows PowerShell
-Copy-Item .env.example .env
-```
+### 2. Configure Environment Variables
+Copy [.env.example](.env.example) to `.env`:
 
 ```bash
 # macOS / Linux
 cp .env.example .env
 ```
-
-Populate `.env` with your Supabase project credentials (**Project Settings -> API**):
-
-```env
-# Root Project URL (do NOT include /rest/v1)
-VITE_SUPABASE_URL=https://your-project-ref.supabase.co
-VITE_SUPABASE_ANON_KEY=your_supabase_anon_key_here
-SUPABASE_SERVICE_ROLE_KEY=your_supabase_service_role_key_here
+```powershell
+# Windows PowerShell
+Copy-Item .env.example .env
 ```
 
-> **Security note:** Keep `SUPABASE_SERVICE_ROLE_KEY` strictly server-side (without a `VITE_` prefix). It is used only by the `/api/deleteMedia` serverless handlers and must never be exposed to browser bundles.
+Populate `.env` with your project credentials from **Supabase Dashboard → Project Settings → API**:
 
-### 3. Initialize Supabase schema & storage
-In your Supabase Dashboard **SQL Editor**, run [supabase_schema.sql](supabase_schema.sql) to set up:
-- Core tables (`profiles`, `properties`, `bookings`, `booking_payments`, `booking_activity_log`, `booking_requests`, `inquiries`, `newsletter_subscribers`, `wishlist`, `notifications`, `settings`)
-- Row-Level Security (RLS) policies and admin-checked RPC functions
-- Public Storage buckets (`property-media`, `brochures`, `milestones`, `avatars`) and their access policies
+| Variable | Scope | Required | Description |
+| :--- | :--- | :--- | :--- |
+| `VITE_SUPABASE_URL` | Client + Server | Yes | Root Supabase project URL (`https://<project-ref>.supabase.co`, without `/rest/v1`). |
+| `VITE_SUPABASE_ANON_KEY` | Client | Yes | Supabase public anonymous key. |
+| `SUPABASE_SERVICE_ROLE_KEY` | Server Only | Yes | Service role key for `/api/*` handlers. **Never prefix with `VITE_`.** |
+| `PUBLIC_SITE_URL` | Server Only | Recommended | Canonical production domain (e.g., `https://www.viridiannexus.com`) for QR verification links and alerts. |
+| `WHATSAPP_PROVIDER` | Server Only | Optional | `meta_cloud_api`, `twilio`, or `webhook` for automated inquiry alerts. |
+| `WHATSAPP_RECIPIENT_NUMBER` | Server Only | Optional | Fallback WhatsApp number if not configured in Admin → Site Settings. |
+| `WHATSAPP_CLOUD_ACCESS_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_GRAPH_VERSION`, `WHATSAPP_TEMPLATE_NAME`, `WHATSAPP_TEMPLATE_LANGUAGE` | Server Only | Optional | Credentials & utility template config for Meta WhatsApp Cloud API. |
+| `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_WHATSAPP_FROM` | Server Only | Optional | Credentials for Twilio WhatsApp API. |
+| `WHATSAPP_WEBHOOK_URL`, `WHATSAPP_WEBHOOK_SECRET` | Server Only | Optional | Endpoint & secret for Make / Zapier / n8n / WATI / Evolution API gateways. |
 
-### 4. Start the local dev server
+> **Security Notice:** Never expose `SUPABASE_SERVICE_ROLE_KEY` or any WhatsApp provider secret in client-side `VITE_*` variables.
+
+### 3. Initialize Database Schema & Storage
+1. Open **Supabase Dashboard → SQL Editor** and execute [supabase_schema.sql](supabase_schema.sql) to provision all tables, RLS policies, triggers, RPCs, and default `settings` rows.
+2. Verify Storage buckets (`property-media`, `brochures`, `milestones`, `avatars`) and upload/delete policies are active.
+3. Under **Authentication → URL Configuration**, set your **Site URL** and **Redirect URLs** for local development (`http://localhost:5173/**`) and production.
+
+### 4. Start Development Server
 ```bash
 npm run dev
 ```
 
-On Windows PowerShell, if `node`/`npm` is not on your current `PATH`:
-```powershell
-$env:PATH += ";C:\Program Files\nodejs"; & "C:\Program Files\nodejs\npm.cmd" run dev
-```
+> **Local Serverless Testing:** `npm run dev` serves the Vite frontend only. To test `/api/*` endpoints locally, run `vercel dev` or build first (`npm run build`) and run `npx wrangler pages dev dist`.
 
-Open the local URL printed by Vite in your browser.
+---
 
-> **Note on `/api/deleteMedia`:** `npm run dev` starts the Vite frontend only. To test media cleanup locally against `/api/deleteMedia`, run via `vercel dev` or `npx wrangler pages dev dist`.
+## Available Scripts & Verification
 
-## Available Scripts
-
-| Command | Description |
+| Command | Purpose |
 | :--- | :--- |
-| `npm run dev` | Start Vite local development server |
-| `npm run build` | Build production client bundle to `dist/` |
+| `npm run dev` | Start Vite development server with HMR |
+| `npm run build` | Build production client bundle into `dist/` |
 | `npm run preview` | Preview the built `dist/` bundle locally |
-| `npm test` | Run all Vitest test suites (`vitest run`) |
-| `npx tsc --noEmit` | Run strict TypeScript type-checking across `src/`, `api/`, `functions/`, `tests/`, and `vite.config.ts` |
-| `npm run lint` | Run `oxlint` static analysis |
+| `npm test` | Run the full Vitest test suite (`vitest run`) |
+| `npm run lint` | Run `oxlint` static code analysis across the repository |
+| `npx tsc --noEmit` | Strict TypeScript check for frontend, functions, and tests |
+| `npx tsc -p api/tsconfig.json --noEmit` | Strict TypeScript check for Vercel serverless functions (`api/`) |
 
-## Security & Architecture Notes
+---
 
-- **Strict TypeScript:** Configured with `strict`, `noUnusedLocals`, `noUnusedParameters`, `noImplicitReturns`, `noFallthroughCasesInSwitch`, and `verbatimModuleSyntax`.
-- **Session Expiration & Idle Timeout:**
-  - **Client ([src/utils/sessionManager.ts](src/utils/sessionManager.ts), [src/context/GlobalState.tsx](src/context/GlobalState.tsx)):** Enforces role-based inactivity timeouts (`7 days` for users, `2 hours` for `admin`/`super_admin`), absolute max session lifetimes (`14 days` for users, `24 hours` for admins), cross-tab sign-out/activity sync, and sleep/reload expiration checks.
-  - **Database RLS ([supabase_schema.sql](supabase_schema.sql)):** `public.is_session_valid()` validates the active `auth.sessions` record (`session_id`, `not_after`, non-banned `profiles` status, and server `created_at` age cap of `24 hours` for admins / `14 days` for users) on protected queries and storage policies—closing post-logout JWT replay and indefinite refresh token bypasses.
-  - **Recommended Supabase Auth Dashboard settings:** Enable **Refresh Token Rotation / Reuse Detection** under **Authentication -> Sessions** (and, on Pro+ plans, configure **Time-box user sessions** and **Inactivity timeout** to align GoTrue token pruning with the policy above).
-- **URL & Redirect Sanitization:** [src/utils/urlHelpers.ts](src/utils/urlHelpers.ts) validates external `http(s)` URLs, YouTube embeds, internal redirect paths, `tel:` / `mailto:` links, and Supabase Storage asset paths to prevent `javascript:` / open-redirect / path-traversal issues.
-- **Serverless Media Cleanup Protection:** [api/deleteMedia.ts](api/deleteMedia.ts) and [functions/api/deleteMedia.ts](functions/api/deleteMedia.ts) require a Bearer JWT token, verify non-banned `admin` or `super_admin` privileges against `profiles`, enforce active server session validity (`is_session_valid`), check expected Supabase origin matching, and reject unsafe storage paths.
-- **Automated WhatsApp Inquiry Alerts:** All public client inquiries (`Contact`, `VIP Consultation Modal`, `Property Details`, `Journal Dossier`) call [src/utils/inquiryNotifications.ts](src/utils/inquiryNotifications.ts), which persists to `public.inquiries` and triggers `/api/notifyInquiry` ([src/utils/inquiryWhatsAppServer.ts](src/utils/inquiryWhatsAppServer.ts)). The server verifies the stored database record, resolves the website's linked `whatsappNumber` from `settings` (`key = 'site'`), formats a structured executive brief via [src/utils/inquiryWhatsApp.ts](src/utils/inquiryWhatsApp.ts), and dispatches via **Meta WhatsApp Cloud API** (text or 7-parameter approved template `{{1}}..{{7}}` for reference, category, client name, phone, email, subject, brief), **Twilio WhatsApp API**, or a **Webhook Gateway** (Make/Zapier/n8n/WATI/Evolution API). Keep all WhatsApp provider credentials strictly server-side without `VITE_` prefixes.
-- **Database & Storage Governance:** Database mutations and storage bucket writes (`property-media`, `brochures`, `milestones`, and user-scoped `avatars`) are protected by Supabase RLS and role checks in [supabase_schema.sql](supabase_schema.sql).
+## Security & Governance Architecture
+
+- **Strict Type Safety:** Enforces `strict`, `noUnusedLocals`, `noUnusedParameters`, `noImplicitReturns`, `noFallthroughCasesInSwitch`, and `verbatimModuleSyntax`.
+- **Session Lifecycle & Revocation:** Client session enforcement ([sessionManager.ts](src/utils/sessionManager.ts)) pairs with PostgreSQL `public.is_session_valid()` ([supabase_schema.sql](supabase_schema.sql)) to cap admin sessions (`2h` idle / `24h` absolute) and user sessions (`7d` idle / `14d` absolute), reject banned accounts, and block post-logout JWT replay. Enable **Refresh Token Rotation & Reuse Detection** in Supabase Auth settings for defense in depth.
+- **Role-Based Access Control:** Multi-tier route guards ([ProtectedRoute.tsx](src/components/ProtectedRoute.tsx), [SuperAdminRoute.tsx](src/components/SuperAdminRoute.tsx), [ProtectedUserRoute.tsx](src/components/ProtectedUserRoute.tsx)) backed by database RLS policies across every table and storage bucket.
+- **Input & Asset Sanitization:** [urlHelpers.ts](src/utils/urlHelpers.ts) validates external `http(s)` links, internal redirects, YouTube embeds, contact links, and Supabase Storage paths against open-redirect, XSS, and path-traversal vectors.
+- **Referential Integrity & Media Isolation:** Each property stores assets inside its own isolated storage prefix and cannot be deleted while active bookings exist; old/replaced media cleanup executes only after verified DB commits.
+
+---
 
 ## Deployment
 
-### Vercel (Current Hosting Configuration)
-[vercel.json](vercel.json) is configured for Vite (`dist/` output) with SPA rewrites excluding `/api/*` so [api/deleteMedia.ts](api/deleteMedia.ts) handles serverless requests. See [vercel_deployment_guide.md](vercel_deployment_guide.md) for Vercel CLI, DNS, and environment variable steps.
+### Vercel (Primary)
+[vercel.json](vercel.json) configures Vite production builds (`dist/`), routes `/sitemap.xml` to `/api/sitemap`, and applies SPA rewrites while keeping `/api/*`, `/sitemap.xml`, and `/robots.txt` intact.
+1. Import the repository into **Vercel → Add New → Project** (branch `main`).
+2. Add the required `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, and `PUBLIC_SITE_URL` variables in **Project Settings → Environment Variables**.
+3. Deploy and attach your custom domain (updating **Supabase → Authentication → URL Configuration** with the live URLs).
+
+For detailed CLI, DNS, and domain verification steps, refer to [vercel_deployment_guide.md](vercel_deployment_guide.md).
 
 ### Cloudflare Pages (Alternative)
-1. Connect your repository in **Cloudflare Dashboard -> Workers & Pages**.
+1. Connect the repository in **Cloudflare Dashboard → Workers & Pages**.
 2. Set build command to `npm run build` and output directory to `dist`.
-3. Configure `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`, and `SUPABASE_SERVICE_ROLE_KEY` in Cloudflare Pages environment variables (the Functions runtime picks up [functions/api/deleteMedia.ts](functions/api/deleteMedia.ts) automatically).
+3. Add the environment variables above; Cloudflare automatically deploys [functions/api/](functions/api/) routes.
+
+---
+
+## Documentation
+
+| Document | Coverage |
+| :--- | :--- |
+| [BOOKING_MANAGEMENT_SYSTEM.md](docs/BOOKING_MANAGEMENT_SYSTEM.md) | End-to-end booking architecture, unit/parking allocation, ledger rules & stage gates |
+| [TEST_CASES_BOOKING_SYSTEM.md](docs/TEST_CASES_BOOKING_SYSTEM.md) | Booking lifecycle, stage gates, QR verification & disbursement test specification |
+| [TEST_CASES_PROPERTY_SYSTEM.md](docs/TEST_CASES_PROPERTY_SYSTEM.md) | Property CRUD, price visibility toggles, media isolation & safe deletion test specification |
+| [TEST_CASES_PROGRESS_SYSTEM.md](docs/TEST_CASES_PROGRESS_SYSTEM.md) | Construction milestone tracking & storage governance test specification |
+| [TEST_CASES_USER_MANAGEMENT_SYSTEM.md](docs/TEST_CASES_USER_MANAGEMENT_SYSTEM.md) | User profiles, RBAC gates & session security test specification |
+| [TEST_CASES_SITE_SETTINGS_SYSTEM.md](docs/TEST_CASES_SITE_SETTINGS_SYSTEM.md) | Site configuration & property taxonomy test specification |
+| [TEST_CASES_MESSAGE_SYSTEM.md](docs/TEST_CASES_MESSAGE_SYSTEM.md) | Client inquiry, notification & WhatsApp dispatch test specification |
+| [TEST_CASES_NEWSLETTER_SYSTEM.md](docs/TEST_CASES_NEWSLETTER_SYSTEM.md) | Public subscription, admin export & governance test specification |
+
+---
+
+<div align="center">
+
+**Viridian Nexus Development Ltd.**
+Sector #04, Road #07, House #85, Uttara, Dhaka-1230, Bangladesh
+`RAJUK Enlisted` · `Cantt. Board Enlisted` · `Bangladesh Army Approved`
+
+</div>
