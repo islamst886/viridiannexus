@@ -40,34 +40,6 @@ const HERO_SLIDES: HeroSlide[] = [
       'https://images.unsplash.com/photo-1600596542815-ffad4c1539a9?auto=format&fit=crop&w=2000&q=85',
     propertyId: 'the-sapphire-penthouse',
   },
-  {
-    id: 'sapphire-penthouse',
-    badge: 'Single Residence Per Floor',
-    title: 'The Pinnacle of',
-    titleHighlight: 'Penthouse Living',
-    subtitle: 'The Sapphire Penthouse',
-    location: 'Road 83, Gulshan 2 Diplomatic Zone, Dhaka',
-    tagline: '4,850 Sq.Ft. • Private Infinity Lap Pool • 3 Dedicated Basements',
-    description:
-      'An elite vertical sanctuary featuring direct biometric elevator access into your private foyer, acoustic glass walls, and an expansive private rooftop lap pool.',
-    image:
-      'https://images.unsplash.com/photo-1600607687920-4e2a09cf159d?auto=format&fit=crop&w=2000&q=85',
-    propertyId: 'the-sapphire-penthouse',
-  },
-  {
-    id: 'banani-cascades',
-    badge: 'Waterfront Architectural Masterpiece',
-    title: 'Where Architecture',
-    titleHighlight: 'Meets Water',
-    subtitle: 'Banani Lakefront Terraces',
-    location: 'Road 11 Waterfront, Banani, Dhaka',
-    tagline: 'Panoramic Lake Vistas • Smart IoT Integration • Handover 2026',
-    description:
-      'Harmonious waterfront living offering double-height living salons, European acoustic insulation, and serene panoramic lake vistas in the heart of Banani.',
-    image:
-      'https://images.unsplash.com/photo-1512917774080-9991f1c4c750?auto=format&fit=crop&w=2000&q=85',
-    propertyId: 'emerald-heights',
-  },
 ];
 
 export interface HeroShowcaseProps {
@@ -79,7 +51,7 @@ export default function HeroShowcase({ onOpenVipModal }: HeroShowcaseProps) {
   const [isPaused, setIsPaused] = useState(false);
 
   useEffect(() => {
-    if (isPaused) return;
+    if (isPaused || HERO_SLIDES.length <= 1) return;
     const timer = setInterval(() => {
       setCurrent((prev) => (prev + 1) % HERO_SLIDES.length);
     }, 7000);
@@ -119,21 +91,25 @@ export default function HeroShowcase({ onOpenVipModal }: HeroShowcaseProps) {
 
       <div className="absolute top-0 left-0 right-0 h-[2px] bg-gradient-to-r from-transparent via-brand-accent/40 to-transparent z-10" />
 
-      <button
-        onClick={() => setCurrent((prev) => (prev - 1 + HERO_SLIDES.length) % HERO_SLIDES.length)}
-        aria-label="Previous Slide"
-        className="hidden md:flex absolute left-4 lg:left-8 top-1/2 -translate-y-1/2 z-20 w-12 h-12 rounded-full bg-brand-dark/60 hover:bg-brand-primary text-white border border-white/20 items-center justify-center transition-all hover:scale-110 backdrop-blur-md shadow-2xl"
-      >
-        <ChevronLeft size={24} />
-      </button>
+      {HERO_SLIDES.length > 1 && (
+        <>
+          <button
+            onClick={() => setCurrent((prev) => (prev - 1 + HERO_SLIDES.length) % HERO_SLIDES.length)}
+            aria-label="Previous Slide"
+            className="hidden md:flex absolute left-4 lg:left-8 top-1/2 -translate-y-1/2 z-20 w-12 h-12 rounded-full bg-brand-dark/60 hover:bg-brand-primary text-white border border-white/20 items-center justify-center transition-all hover:scale-110 backdrop-blur-md shadow-2xl"
+          >
+            <ChevronLeft size={24} />
+          </button>
 
-      <button
-        onClick={() => setCurrent((prev) => (prev + 1) % HERO_SLIDES.length)}
-        aria-label="Next Slide"
-        className="hidden md:flex absolute right-4 lg:right-8 top-1/2 -translate-y-1/2 z-20 w-12 h-12 rounded-full bg-brand-dark/60 hover:bg-brand-primary text-white border border-white/20 items-center justify-center transition-all hover:scale-110 backdrop-blur-md shadow-2xl"
-      >
-        <ChevronRight size={24} />
-      </button>
+          <button
+            onClick={() => setCurrent((prev) => (prev + 1) % HERO_SLIDES.length)}
+            aria-label="Next Slide"
+            className="hidden md:flex absolute right-4 lg:right-8 top-1/2 -translate-y-1/2 z-20 w-12 h-12 rounded-full bg-brand-dark/60 hover:bg-brand-primary text-white border border-white/20 items-center justify-center transition-all hover:scale-110 backdrop-blur-md shadow-2xl"
+          >
+            <ChevronRight size={24} />
+          </button>
+        </>
+      )}
 
       <div className="relative z-10 container mx-auto px-4 sm:px-6 lg:px-8 pt-16 pb-16 sm:pb-20 max-w-7xl">
         <div className="max-w-4xl mx-auto text-center">
@@ -208,22 +184,24 @@ export default function HeroShowcase({ onOpenVipModal }: HeroShowcaseProps) {
             {slide.description}
           </motion.p>
 
-          <div className="flex flex-wrap items-center justify-center gap-2 sm:gap-3 mb-8">
-            {HERO_SLIDES.map((item, idx) => (
-              <button
-                key={item.id}
-                onClick={() => setCurrent(idx)}
-                className={`flex items-center gap-2 py-1.5 px-3.5 rounded-full text-xs transition-all ${
-                  idx === current
-                    ? 'bg-brand-accent/25 text-brand-accent border border-brand-accent/60 backdrop-blur-md shadow-md'
-                    : 'bg-white/5 text-white/60 hover:text-white hover:bg-white/10 border border-white/10'
-                }`}
-              >
-                <span className="font-bold text-[10px] tracking-wider">0{idx + 1}</span>
-                <span className="font-serif font-medium">{item.subtitle}</span>
-              </button>
-            ))}
-          </div>
+          {HERO_SLIDES.length > 1 && (
+            <div className="flex flex-wrap items-center justify-center gap-2 sm:gap-3 mb-8">
+              {HERO_SLIDES.map((item, idx) => (
+                <button
+                  key={item.id}
+                  onClick={() => setCurrent(idx)}
+                  className={`flex items-center gap-2 py-1.5 px-3.5 rounded-full text-xs transition-all ${
+                    idx === current
+                      ? 'bg-brand-accent/25 text-brand-accent border border-brand-accent/60 backdrop-blur-md shadow-md'
+                      : 'bg-white/5 text-white/60 hover:text-white hover:bg-white/10 border border-white/10'
+                  }`}
+                >
+                  <span className="font-bold text-[10px] tracking-wider">0{idx + 1}</span>
+                  <span className="font-serif font-medium">{item.subtitle}</span>
+                </button>
+              ))}
+            </div>
+          )}
 
           <motion.div
             key={`cta-${current}`}
