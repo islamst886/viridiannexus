@@ -5,6 +5,7 @@ import {
   maskClientName,
   normalizeInvoiceRefCode,
   resolveDocumentTargetFromInvoiceNumber,
+  sanitizeVerificationToken,
   type DocumentVerificationResponse,
 } from '../../src/utils/documentVerification';
 import {
@@ -672,5 +673,90 @@ describe('Live Privacy-Safe Document Verification Subsystem', () => {
     });
     expect(pk1Doc.invoiceNumber).toBe('VN-REC-2026-8687-PK');
     expect(pk2Doc.invoiceNumber).toBe('VN-INV-2026-8687-PK-02');
+  });
+
+  it('strips accidental leading # prefixes when verifying pasted booking refs, doc numbers, and codes', async () => {
+    expect(sanitizeVerificationToken('#VN-2026-0582')).toBe('VN-2026-0582');
+    expect(sanitizeVerificationToken('  # VN-2026-0582  ')).toBe('VN-2026-0582');
+    expect(sanitizeVerificationToken('##VN-2026-0582')).toBe('VN-2026-0582');
+    expect(sanitizeVerificationToken('#')).toBe('');
+    expect(normalizeInvoiceRefCode('#VN-2026-0582')).toBe('2026-0582');
+
+    const dbBooking = makeDbBooking({ booking_ref: 'VN-2026-0582' });
+    const dbPayments = makeDbPayments();
+    const bookingObj = {
+      id: dbBooking.id!,
+      bookingRef: 'VN-2026-0582',
+      propertyId: dbBooking.property_id!,
+      propertyName: dbBooking.property_name!,
+      propertyLocation: dbBooking.property_location!,
+      clientName: dbBooking.client_name!,
+      clientEmail: dbBooking.client_email!,
+      clientPhone: dbBooking.client_phone!,
+      parkingSpotIds: [],
+      parkingPrice: 0,
+      totalPrice: 12000000,
+      totalPaid: 100000,
+      balanceDue: 11900000,
+      downPaymentAmount: 100000,
+      stage: 'Down Payment Paid',
+      status: 'Active',
+    };
+
+    const dpPayment: BookingPayment = {
+      id: 'pay-dp-1',
+      bookingId: dbBooking.id!,
+      type: 'Down Payment',
+      scheduledAmount: 100000,
+      receivedAmount: 100000,
+      status: 'Paid',
+      paymentMode: 'Bank Transfer',
+      notes: 'Ref: EBL-9001',
+    };
+    const code = getDocumentVerificationInfo(bookingObj, 'payment-receipt', dpPayment).verificationCode;
+
+    const mockFetch = createMockFetch({
+      bookings: [dbBooking],
+      payments: dbPayments,
+    });
+
+    const getRes = await handleVerifyDocumentRequest(
+      new Request(
+        `https://viridiannexus.com/api/verifyDocument?ref=${encodeURIComponent('#VN-2026-0582')}&doc=${encodeURIComponent('#VN-REC-2026-0582-DP')}&code=${encodeURIComponent(`#${code}`)}`
+      ),
+      BASE_ENV,
+      { fetchFn: mockFetch }
+    );
+    expect(getRes.status).toBe(200);
+    const getBody = (await getRes.json()) as DocumentVerificationResponse;
+    expect(getBody.verdict).toBe('VERIFIED');
+    expect(getBody.document?.bookingRef).toBe('VN-2026-0582');
+    expect(getBody.document?.verificationCodeMatched).toBe(true);
+
+    const postRes = await handleVerifyDocumentRequest(
+      new Request('https://viridiannexus.com/api/verifyDocument', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          ref: '  # VN-2026-0582 ',
+          doc: '#VN-REC-2026-0582-DP',
+          code: `#${code}`,
+        }),
+      }),
+      BASE_ENV,
+      { fetchFn: mockFetch }
+    );
+    expect(postRes.status).toBe(200);
+    const postBody = (await postRes.json()) as DocumentVerificationResponse;
+    expect(postBody.verdict).toBe('VERIFIED');
+
+    const bareHashRes = await handleVerifyDocumentRequest(
+      new Request(
+        `https://viridiannexus.com/api/verifyDocument?ref=${encodeURIComponent('#')}&doc=VN-REC-2026-0582-DP`
+      ),
+      BASE_ENV,
+      { fetchFn: mockFetch }
+    );
+    expect(bareHashRes.status).toBe(400);
   });
 });

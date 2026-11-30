@@ -100,8 +100,8 @@ export default function Layout() {
     { name: 'Home', path: '/' },
     { name: 'Projects', path: '/projects' },
     { name: 'Leadership', path: '/leadership' },
-    { name: 'Live', path: '/live-cameras' },
-    { name: '360° Tour', path: '/virtual-tour' },
+    // { name: 'Live', path: '/live-cameras' },
+    // { name: '360° Tour', path: '/virtual-tour' },
     { name: 'Contact', path: '/contact' },
   ];
 
@@ -549,7 +549,7 @@ export default function Layout() {
                     Project Progress
                   </Link>
                 </li>
-                <li>
+                {/* <li>
                   <Link to="/virtual-tour" className="hover:text-brand-accent transition-colors">
                     Virtual Tour
                   </Link>
@@ -558,7 +558,7 @@ export default function Layout() {
                   <Link to="/live-cameras" className="hover:text-brand-accent transition-colors">
                     Live Cameras
                   </Link>
-                </li>
+                </li> */}
                 <li>
                   <Link to="/contact" className="hover:text-brand-accent transition-colors">
                     Contact Us

@@ -14,7 +14,10 @@ import {
 } from 'lucide-react';
 import { COMPANY_INFO } from '../data/companyInfo';
 import { supabase } from '../supabase';
-import type { DocumentVerificationResponse } from '../utils/documentVerification';
+import {
+  sanitizeVerificationToken,
+  type DocumentVerificationResponse,
+} from '../utils/documentVerification';
 
 function formatMoney(amount: number | undefined): string {
   if (amount === undefined || !Number.isFinite(amount)) return '—';
@@ -34,15 +37,18 @@ function formatDate(iso: string | undefined): string {
 
 export default function VerifyDocument() {
   const [searchParams, setSearchParams] = useSearchParams();
-  const urlRef = (searchParams.get('ref') || '').trim();
-  const urlDoc = (searchParams.get('doc') || '').trim();
-  const urlCode = (searchParams.get('code') || '').trim();
+  const urlRef = sanitizeVerificationToken(searchParams.get('ref'));
+  const urlDoc = sanitizeVerificationToken(searchParams.get('doc'));
+  const urlCode = sanitizeVerificationToken(searchParams.get('code'));
 
   const handleLookupSubmit = (nextRef: string, nextDoc: string, nextCode: string) => {
+    const cleanRef = sanitizeVerificationToken(nextRef);
+    const cleanDoc = sanitizeVerificationToken(nextDoc);
+    const cleanCode = sanitizeVerificationToken(nextCode);
     const next = new URLSearchParams();
-    if (nextRef.trim()) next.set('ref', nextRef.trim());
-    if (nextDoc.trim()) next.set('doc', nextDoc.trim());
-    if (nextCode.trim()) next.set('code', nextCode.trim());
+    if (cleanRef) next.set('ref', cleanRef);
+    if (cleanDoc) next.set('doc', cleanDoc);
+    if (cleanCode) next.set('code', cleanCode);
     setSearchParams(next);
   };
 
@@ -127,8 +133,14 @@ function VerifyDocumentInner({
 
   const handleSubmit = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    if (!refInput.trim() || !docInput.trim()) return;
-    onLookupSubmit(refInput, docInput, codeInput);
+    const cleanRef = sanitizeVerificationToken(refInput);
+    const cleanDoc = sanitizeVerificationToken(docInput);
+    const cleanCode = sanitizeVerificationToken(codeInput);
+    if (!cleanRef || !cleanDoc) return;
+    setRefInput(cleanRef);
+    setDocInput(cleanDoc);
+    setCodeInput(cleanCode);
+    onLookupSubmit(cleanRef, cleanDoc, cleanCode);
   };
 
   const renderVerdictVisual = () => {
@@ -363,7 +375,7 @@ function VerifyDocumentInner({
                 id="verify-ref-input"
                 type="text"
                 value={refInput}
-                onChange={(e) => setRefInput(e.target.value)}
+                onChange={(e) => setRefInput(e.target.value.replace(/^#+\s*/, ''))}
                 placeholder="e.g. VN-2026-8687"
                 className="w-full p-2.5 border border-gray-300 rounded-lg text-sm outline-none focus:ring-2 focus:ring-brand-primary/40"
                 required
@@ -380,7 +392,7 @@ function VerifyDocumentInner({
                 id="verify-doc-input"
                 type="text"
                 value={docInput}
-                onChange={(e) => setDocInput(e.target.value)}
+                onChange={(e) => setDocInput(e.target.value.replace(/^#+\s*/, ''))}
                 placeholder="e.g. VN-CXL-2026-8687"
                 className="w-full p-2.5 border border-gray-300 rounded-lg text-sm outline-none focus:ring-2 focus:ring-brand-primary/40"
                 required
@@ -397,7 +409,7 @@ function VerifyDocumentInner({
                 id="verify-code-input"
                 type="text"
                 value={codeInput}
-                onChange={(e) => setCodeInput(e.target.value)}
+                onChange={(e) => setCodeInput(e.target.value.replace(/^#+\s*/, ''))}
                 placeholder="e.g. VN-0A1B2C3"
                 className="w-full p-2.5 border border-gray-300 rounded-lg text-sm outline-none focus:ring-2 focus:ring-brand-primary/40"
               />

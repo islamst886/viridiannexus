@@ -8,6 +8,7 @@ import { computeCancellationSettlement } from './bookingCancellation.js';
 import {
   maskClientName,
   resolveDocumentTargetFromInvoiceNumber,
+  sanitizeVerificationToken,
   type DocumentVerificationResponse,
   type VerifiedDocumentSummary,
 } from './documentVerification.js';
@@ -186,14 +187,14 @@ export async function handleVerifyDocumentRequest(
 
   if (request.method === 'GET') {
     const reqUrl = new URL(request.url, 'https://viridiannexus.local');
-    ref = (reqUrl.searchParams.get('ref') || '').trim();
-    doc = (reqUrl.searchParams.get('doc') || '').trim();
-    code = (reqUrl.searchParams.get('code') || '').trim();
+    ref = sanitizeVerificationToken(reqUrl.searchParams.get('ref'));
+    doc = sanitizeVerificationToken(reqUrl.searchParams.get('doc'));
+    code = sanitizeVerificationToken(reqUrl.searchParams.get('code'));
   } else {
     const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
-    ref = typeof body?.ref === 'string' ? body.ref.trim() : '';
-    doc = typeof body?.doc === 'string' ? body.doc.trim() : '';
-    code = typeof body?.code === 'string' ? body.code.trim() : '';
+    ref = sanitizeVerificationToken(typeof body?.ref === 'string' ? body.ref : '');
+    doc = sanitizeVerificationToken(typeof body?.doc === 'string' ? body.doc : '');
+    code = sanitizeVerificationToken(typeof body?.code === 'string' ? body.code : '');
   }
 
   if (!isValidToken(ref, 80) || !isValidToken(doc, 80)) {

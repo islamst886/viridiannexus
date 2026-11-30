@@ -14,11 +14,11 @@ interface AccreditationItem {
 }
 
 const METRICS: MetricItem[] = [
-  { value: '৳ 30+ Cr', label: 'Portfolio Pipeline', desc: 'Active high-value residences' },
-  { value: '100%', label: 'On-Time Handover', desc: 'Zero milestone deviation' },
-  { value: '48%', label: 'Green Space Footprint', desc: 'Ecological master plan dedication' },
-  { value: '18+', label: 'Signature Landmarks', desc: 'Jolshiri, Gulshan & Banani' },
-  { value: '500+', label: 'Discerning Families', desc: 'Living in bespoke sanctuaries' },
+  { value: 'BD Army', label: 'Approved & Enlisted', desc: 'Bangladesh Army & Cantt. Board oversight' },
+  { value: 'BNBC 2020', label: 'Structural Code', desc: 'BUET-tested & seismic-compliant engineering' },
+  { value: '48%', label: 'Green Master Plan', desc: 'Jolshiri Abashon ecological open space' },
+  { value: '7-Stage', label: 'Milestone Governance', desc: 'Audited progression from EOI to Handover' },
+  { value: '100%', label: 'QR-Verified Ledger', desc: 'Live cryptographic authenticity on statements' },
 ];
 
 const ACCREDITATIONS: AccreditationItem[] = [

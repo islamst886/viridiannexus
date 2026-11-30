@@ -1,42 +1,52 @@
 import { motion } from 'framer-motion';
-import { Sparkles, Star } from 'lucide-react';
+import type { LucideIcon } from 'lucide-react';
+import { ArrowRight, CheckCircle2, FileCheck2, QrCode, ShieldCheck, Sparkles } from 'lucide-react';
+import { Link } from 'react-router-dom';
 
-interface TestimonialItem {
-  name: string;
-  role: string;
-  residence: string;
-  quote: string;
-  rating: number;
-  tag: string;
+interface CovenantPillar {
+  number: string;
+  badge: string;
+  icon: LucideIcon;
+  title: string;
+  description: string;
+  proofPoint: string;
+  linkTo: string;
+  linkLabel: string;
 }
 
-const TESTIMONIALS: TestimonialItem[] = [
+const BUYER_COVENANT: CovenantPillar[] = [
   {
-    name: 'Barrister Rafiqul Islam',
-    role: 'Corporate Counsel & Senior Advocate',
-    residence: 'Owner, The Sapphire Penthouse, Gulshan 2',
-    quote:
-      'The level of craftsmanship is extraordinary. What sets Viridian Nexus apart from other developers in Bangladesh is their uncompromising commitment to acoustic isolation and materials. The after-sales concierge service is truly international standard.',
-    rating: 5,
-    tag: 'Verified Homeowner',
+    number: '01',
+    badge: 'Statutory Clarity',
+    icon: ShieldCheck,
+    title: 'Pre-Booking Legal & Title Inspection',
+    description:
+      'Inspect our RAJUK and Cantt. Board enlistments, registered land title chain, and approved architectural drawings with your independent legal counsel at our Uttara corporate office before making any financial commitment.',
+    proofPoint: 'RAJUK & Cantt. Board Enlisted · Complete Title Dossier',
+    linkTo: '/legal',
+    linkLabel: 'Review Legal & Compliance',
   },
   {
-    name: 'Dr. Samina Chowdhury',
-    role: 'Cardiothoracic Consultant, Evercare Hospital',
-    residence: 'Resident, Viridian Jolshiri Verdant Heights',
-    quote:
-      'Coming home to Jolshiri feels like an immediate escape into an ecological sanctuary. The 48% green space is not a marketing gimmick; the air quality, lake breezes, and silence inside the apartment provide immense peace for my family after long hospital shifts.',
-    rating: 5,
-    tag: 'Verified Homeowner',
+    number: '02',
+    badge: 'Zero Hidden Fees',
+    icon: QrCode,
+    title: 'QR-Verified Financial Ledger',
+    description:
+      'Every allotment summary, installment schedule, and payment receipt is digitally recorded in our portal and carries a cryptographic verification code so you can confirm document authenticity anytime online.',
+    proofPoint: 'Public /verify Desk · Itemized Written Schedules',
+    linkTo: '/verify',
+    linkLabel: 'Open Verification Desk',
   },
   {
-    name: 'Tariq Al-Mansoor',
-    role: 'NRB Tech Executive, Silicon Valley & London',
-    residence: 'Investor, Banani Cascades & Jolshiri Sky Villa',
-    quote:
-      'As an NRB living 8,000 miles away, investing in Dhaka was previously daunting. Viridian Nexus made the entire process effortless via NITA banking channels, remote embassy-attested POA, and their 24/7 live construction feeds. Complete financial and legal transparency.',
-    rating: 5,
-    tag: 'NRB Investor',
+    number: '03',
+    badge: 'Direct Oversight',
+    icon: FileCheck2,
+    title: 'Principal-Led Site Accountability',
+    description:
+      'Executive leadership personally oversees material specifications, BUET concrete testing, and site quality sign-offs from piling through handover—paired with scheduled physical or video inspections for local and NRB buyers.',
+    proofPoint: 'Written Spec Sheets · Leadership-Monitored Handover',
+    linkTo: '/leadership',
+    linkLabel: 'Meet Executive Leadership',
   },
 ];
 
@@ -48,54 +58,95 @@ export default function ClientTestimonials() {
         <div className="text-center max-w-3xl mx-auto mb-16">
           <div className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-[0.25em] text-brand-primary mb-3">
             <Sparkles size={14} className="text-brand-primary" />
-            <span>The Discerning Circle</span>
+            <span>The Viridian Standard</span>
           </div>
           <h2 className="text-3xl sm:text-5xl font-serif text-brand-dark tracking-tight mb-4">
-            Endorsements From Our Residents
+            The Viridian Buyer Covenant
           </h2>
           <p className="text-sm sm:text-base text-brand-text/75 font-light leading-relaxed">
-            From prominent corporate leaders and medical specialists to expatriate investors,
-            discover why our clients trust Viridian Nexus with their most treasured living spaces.
+            In real estate, trust is earned through verifiable documents—never empty promises. Every
+            Viridian Nexus allotment is backed by inspectable legal, financial, and engineering
+            governance from day one.
           </p>
         </div>
 
-        {/* 3 Testimonials Grid */}
+        {/* 3 Covenant Cards Grid */}
         <div className="grid grid-cols-1 md:grid-cols-3 gap-8 mb-12">
-          {TESTIMONIALS.map((t, idx) => (
-            <motion.div
-              key={idx}
-              initial={{ opacity: 0, y: 20 }}
-              whileInView={{ opacity: 1, y: 0 }}
-              viewport={{ once: true }}
-              transition={{ duration: 0.5, delay: idx * 0.1 }}
-              className="bg-white rounded-2xl p-8 shadow-lg border border-gray-100 hover:shadow-2xl transition-all duration-300 flex flex-col justify-between"
-            >
-              <div>
-                <div className="flex items-center gap-1 text-amber-500 mb-6">
-                  {[...Array(t.rating)].map((_, i) => (
-                    <Star key={i} size={16} fill="currentColor" />
-                  ))}
-                  <span className="ml-2 text-xs font-bold text-brand-dark">5.0</span>
-                </div>
-
-                <p className="text-brand-text/80 italic text-sm leading-relaxed mb-6 font-light">
-                  "{t.quote}"
-                </p>
-              </div>
-
-              <div className="pt-6 border-t border-gray-100 flex items-start justify-between">
+          {BUYER_COVENANT.map((item, idx) => {
+            const Icon = item.icon;
+            return (
+              <motion.div
+                key={item.number}
+                initial={{ opacity: 0, y: 20 }}
+                whileInView={{ opacity: 1, y: 0 }}
+                viewport={{ once: true }}
+                transition={{ duration: 0.5, delay: idx * 0.1 }}
+                className="bg-white rounded-2xl p-8 shadow-lg border border-gray-100 hover:shadow-2xl hover:border-brand-primary/25 transition-all duration-300 flex flex-col justify-between"
+              >
                 <div>
-                  <h4 className="font-serif font-bold text-brand-dark text-base">{t.name}</h4>
-                  <p className="text-xs text-brand-primary font-medium mt-0.5">{t.role}</p>
-                  <p className="text-[11px] text-gray-500 mt-1 font-light">{t.residence}</p>
+                  <div className="flex items-center justify-between mb-6">
+                    <div className="flex items-center gap-3">
+                      <div className="w-11 h-11 rounded-xl bg-brand-primary/10 text-brand-primary flex items-center justify-center">
+                        <Icon size={22} />
+                      </div>
+                      <span className="font-serif text-xl font-bold text-brand-dark/35">
+                        {item.number}
+                      </span>
+                    </div>
+
+                    <span className="text-[10px] font-bold uppercase tracking-wider bg-brand-primary/10 text-brand-primary px-2.5 py-1 rounded shrink-0">
+                      {item.badge}
+                    </span>
+                  </div>
+
+                  <h3 className="font-serif font-bold text-brand-dark text-xl mb-3">
+                    {item.title}
+                  </h3>
+
+                  <p className="text-brand-text/80 text-sm leading-relaxed mb-6 font-light">
+                    {item.description}
+                  </p>
                 </div>
 
-                <span className="text-[9px] font-bold uppercase tracking-wider bg-brand-primary/10 text-brand-primary px-2 py-0.5 rounded shrink-0">
-                  {t.tag}
-                </span>
-              </div>
-            </motion.div>
-          ))}
+                <div className="pt-5 border-t border-gray-100 space-y-3">
+                  <div className="flex items-center gap-2 text-[11px] font-semibold text-gray-500">
+                    <CheckCircle2 size={14} className="text-brand-primary shrink-0" />
+                    <span>{item.proofPoint}</span>
+                  </div>
+                  <Link
+                    to={item.linkTo}
+                    className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-brand-primary hover:text-brand-dark transition-colors group"
+                  >
+                    <span>{item.linkLabel}</span>
+                    <ArrowRight
+                      size={14}
+                      className="transform group-hover:translate-x-1 transition-transform"
+                    />
+                  </Link>
+                </div>
+              </motion.div>
+            );
+          })}
+        </div>
+
+        {/* Bottom Direct Dossier Inspection Strip */}
+        <div className="bg-white rounded-2xl border border-gray-200/80 shadow-sm px-6 py-5 sm:px-8 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+          <div>
+            <p className="font-serif font-bold text-brand-dark text-base sm:text-lg">
+              Verify Before You Commit
+            </p>
+            <p className="text-xs sm:text-sm text-brand-text/75 font-light mt-0.5">
+              Visit our Uttara Sector #04 corporate office or arrange a video dossier review to
+              inspect original enlistment certificates and approved plans firsthand.
+            </p>
+          </div>
+          <Link
+            to="/contact"
+            className="inline-flex items-center gap-2 px-5 py-3 rounded-xl bg-brand-dark text-brand-accent hover:bg-brand-primary hover:text-white text-xs font-bold uppercase tracking-widest transition-colors shrink-0 shadow-sm"
+          >
+            <span>Schedule a Private Dossier Review</span>
+            <ArrowRight size={14} />
+          </Link>
         </div>
       </div>
     </section>

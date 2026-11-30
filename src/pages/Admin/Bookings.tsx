@@ -397,12 +397,13 @@ export default function AdminBookings() {
     }
 
     const cleanTerm = term.replace(/^id:\s*/i, '').trim();
+    const cleanRefTerm = term.replace(/^#+\s*/, '').trim();
 
     const matchesSearch =
       b.clientName?.toLowerCase().includes(term) ||
       b.clientEmail?.toLowerCase().includes(term) ||
       b.clientPhone?.toLowerCase().includes(term) ||
-      b.bookingRef?.toLowerCase().includes(term) ||
+      (Boolean(cleanRefTerm) && b.bookingRef?.toLowerCase().includes(cleanRefTerm)) ||
       b.propertyName?.toLowerCase().includes(term) ||
       b.linkedUserId?.toLowerCase().includes(cleanTerm) ||
       b.clientId?.toLowerCase().includes(cleanTerm) ||

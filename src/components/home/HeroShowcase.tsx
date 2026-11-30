@@ -5,7 +5,7 @@ import {
   ChevronLeft,
   ChevronRight,
   MapPin,
-  PlayCircle,
+  // PlayCircle,
   ShieldCheck,
   Sparkles,
 } from 'lucide-react';
@@ -229,7 +229,7 @@ export default function HeroShowcase({ onOpenVipModal }: HeroShowcaseProps) {
               <span>Schedule Private Tour</span>
             </button>
 
-            <Link
+            {/* <Link
               to="/virtual-tour"
               className="inline-flex items-center gap-2 text-brand-accent hover:text-white text-xs uppercase tracking-widest font-bold py-2 px-3 rounded transition-colors group"
             >
@@ -238,7 +238,7 @@ export default function HeroShowcase({ onOpenVipModal }: HeroShowcaseProps) {
                 className="text-brand-accent group-hover:scale-110 transition-transform"
               />
               <span>360° Virtual Walkthrough</span>
-            </Link>
+            </Link> */}
           </motion.div>
 
           <motion.div

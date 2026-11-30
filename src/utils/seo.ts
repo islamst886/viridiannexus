@@ -60,24 +60,24 @@ export const INDEXABLE_STATIC_ROUTES: StaticSeoRouteSpec[] = [
       'Follow transparent stage-by-stage construction milestones and verified engineering progress across active Viridian Nexus properties.',
     navName: 'Project Progress',
   },
-  {
-    path: '/virtual-tour',
-    changefreq: 'monthly',
-    priority: '0.7',
-    title: '360° Virtual Tours | Viridian Nexus Development Ltd.',
-    description:
-      'Experience high-definition 360-degree virtual spatial walkthroughs of signature Viridian Nexus residences.',
-    navName: '360° Virtual Tour',
-  },
-  {
-    path: '/live-cameras',
-    changefreq: 'weekly',
-    priority: '0.7',
-    title: 'Live Construction Cameras | Viridian Nexus Development Ltd.',
-    description:
-      'Monitor real-time site visibility and live construction camera feeds across Viridian Nexus active developments.',
-    navName: 'Live Cameras',
-  },
+  // {
+  //   path: '/virtual-tour',
+  //   changefreq: 'monthly',
+  //   priority: '0.7',
+  //   title: '360° Virtual Tours | Viridian Nexus Development Ltd.',
+  //   description:
+  //     'Experience high-definition 360-degree virtual spatial walkthroughs of signature Viridian Nexus residences.',
+  //   navName: '360° Virtual Tour',
+  // },
+  // {
+  //   path: '/live-cameras',
+  //   changefreq: 'weekly',
+  //   priority: '0.7',
+  //   title: 'Live Construction Cameras | Viridian Nexus Development Ltd.',
+  //   description:
+  //     'Monitor real-time site visibility and live construction camera feeds across Viridian Nexus active developments.',
+  //   navName: 'Live Cameras',
+  // },
   {
     path: '/location',
     changefreq: 'monthly',

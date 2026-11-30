@@ -50,11 +50,20 @@ export interface DocumentVerificationResponse {
 }
 
 /**
+ * Strips leading `#` prefixes and surrounding whitespace copied from display headers
+ * (e.g. "#VN-2026-0582" or "# VN-2026-0582" -> "VN-2026-0582").
+ */
+export function sanitizeVerificationToken(raw?: string | null): string {
+  if (typeof raw !== 'string') return '';
+  return raw.trim().replace(/^#+\s*/, '').trim();
+}
+
+/**
  * Strips a leading "VN-" from canonical booking references (e.g. "VN-2026-8687" -> "2026-8687")
  * so invoice numbers read cleanly as "VN-CXL-2026-8687" instead of "VN-CXL-VN-2026-8687".
  */
 export function normalizeInvoiceRefCode(bookingRef: string): string {
-  const trimmed = bookingRef.trim();
+  const trimmed = sanitizeVerificationToken(bookingRef);
   return /^VN-/i.test(trimmed) ? trimmed.slice(3) : trimmed;
 }
 
@@ -137,7 +146,7 @@ export function resolveDocumentTargetFromInvoiceNumber(
   payments: BookingPayment[],
   invoiceNumber: string
 ): ResolvedDocumentMatch | null {
-  const targetUpper = (invoiceNumber || '').trim().toUpperCase();
+  const targetUpper = sanitizeVerificationToken(invoiceNumber).toUpperCase();
   if (!targetUpper) return null;
 
   const ref = booking.bookingRef || `VN-${booking.id.slice(0, 8).toUpperCase()}`;

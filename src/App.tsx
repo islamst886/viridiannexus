@@ -16,9 +16,9 @@ import Projects from './pages/Projects';
 import VerifyDocument from './pages/VerifyDocument';
 
 // Premium Features
-import LiveCameras from './pages/LiveCameras';
+// import LiveCameras from './pages/LiveCameras';
 import ProjectProgress from './pages/ProjectProgress';
-import VirtualTour from './pages/VirtualTour';
+// import VirtualTour from './pages/VirtualTour';
 
 // Auth and User Dashboard
 import AuthPage from './pages/Auth/AuthPage';
@@ -79,8 +79,8 @@ const router = createBrowserRouter([
           { path: 'journal/:slug', element: <JournalArticle /> },
           { path: 'journal', element: <JournalArticle /> },
 
-          { path: 'virtual-tour', element: <VirtualTour /> },
-          { path: 'live-cameras', element: <LiveCameras /> },
+          // { path: 'virtual-tour', element: <VirtualTour /> },
+          // { path: 'live-cameras', element: <LiveCameras /> },
           { path: 'progress', element: <ProjectProgress /> },
 
           { path: 'auth', element: <AuthPage /> },
